@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>PhaseEval · GIXRD judge calibration</title>
+<!-- GIXRD judge calibration. Every value comes from /api/attempts/gixrd/calibration; nothing is bundled. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script>try{const t=localStorage.getItem("phaseeval.theme");document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=review-workspace-3">
+<style>
+  .cal-shell { display: grid; grid-template-columns: 280px minmax(0, 1fr); align-items: start; }
+  .cal-rail { padding: 14px 16px 40px; border-right: 1px solid var(--line); min-height: calc(100vh - 56px); background: var(--surface); }
+  .cal-main { min-width: 0; padding: 14px 20px 48px; max-width: 1280px; }
+  .cal-main h1 { font-size: 18px; margin: 0 0 4px; }
+  .cal-main h2, .cal-rail h2 { font-size: 14px; margin: 16px 0 6px; }
+  .cal-rail h2:first-child { margin-top: 0; }
+  .cal-item { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius); padding: 7px 9px; margin: 0 0 6px; font-size: 13px; color: inherit; text-decoration: none; }
+  .cal-item[aria-current="true"] { border-color: var(--fg); box-shadow: inset 3px 0 0 var(--fg); }
+  .cal-item small { display: block; color: var(--ink-3); }
+  .cal-note { color: var(--ink-2); font-size: 13px; max-width: 95ch; }
+  .cal-banner { margin: 8px 0; padding: 7px 10px; border-radius: var(--radius); background: var(--hold-soft); color: var(--hold-ink); font-size: 13px; font-weight: 500; }
+  .cal-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; margin: 10px 0; }
+  .cal-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; font-size: 13px; }
+  .cal-card h3 { font-size: 12px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 4px; }
+  .cal-card .big { font-size: 18px; font-weight: 600; }
+  .cal-card .pending { color: var(--ink-3); font-weight: 500; }
+  table.cal { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.cal th, table.cal td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  table.cal th { font-weight: 600; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+  table.cal td.num, table.cal th.num { text-align: right; }
+  .cal-form { display: grid; gap: 8px; max-width: 900px; }
+  .cal-form label { font-size: 13px; }
+  .cal-form textarea, .cal-form input[type="text"], .cal-form input[type="number"], .cal-form select { width: 100%; font-size: 13px; padding: 4px 8px; min-height: 32px; }
+  .cal-form fieldset { border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 6px 10px; }
+  .cal-form legend { font-size: 12px; font-weight: 600; color: var(--ink-3); }
+  .cal-err { color: var(--stop); font-size: 12.5px; }
+  .cal-ok { color: var(--ok-ink, var(--ink-2)); font-size: 13px; font-weight: 500; }
+  .cal-review { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr); gap: 16px; align-items: start; }
+  .cal-side { position: sticky; top: 0; max-height: 100vh; overflow: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+  .cal-plot { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+  .cal-plot svg { display: block; width: 100%; height: auto; }
+  .cal-trace { list-style: none; margin: 0; padding: 0; }
+  .cal-trace > li { border-bottom: 1px solid var(--line-soft); padding: 8px 0; font-size: 13px; }
+  .cal-trace .who { font-weight: 600; font-size: 12px; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; }
+  .cal-trace pre { white-space: pre-wrap; word-break: break-word; font: 12px var(--mono); margin: 4px 0; max-height: 240px; overflow: auto; }
+  .cal-call { border-left: 3px solid var(--line); padding: 4px 8px; margin: 6px 0; }
+  .cal-call[data-outcome="rejected"], .cal-call[data-outcome="error"] { border-left-color: var(--stop); }
+  .cal-cite { font-size: 12px; color: var(--ink-2); }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .muted { color: var(--ink-3); }
+  @media (max-width: 1000px) { .cal-shell, .cal-review { grid-template-columns: 1fr; } .cal-side { position: static; max-height: none; } }
+</style>
+</head>
+<body class="review">
+<header class="topbar">
+  <span class="logo"><img class="logo-mark" src="/workbench/assets/phaseeval-mark.svg" alt="" width="50" height="22">PhaseEval</span>
+  <span class="crumb"><b>GIXRD judge calibration</b></span>
+  <nav class="owner-links" aria-label="Other workflows"><a class="qbtn" href="/gixrd">GIXRD review queue</a><a class="qbtn" href="/data-review">Data review</a></nav>
+  <span class="session" id="session" aria-live="polite"></span>
+  <button type="button" class="qbtn theme-btn" id="theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M3 13l1.4-1.4M11.6 4.4 13 3"/></svg><svg class="moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1Z"/></svg></button>
+</header>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<div class="cal-shell">
+  <nav class="cal-rail" id="rail" aria-label="Cohorts or assigned runs"></nav>
+  <main class="cal-main" id="main" tabindex="-1"></main>
+</div>
+<script src="/workbench/assets/user-session.js?v=user-session-2"></script>
+<script src="/workbench/assets/gixrd-calibration.js?v=gixrd-calibration-7"></script>
+</body>
+</html>

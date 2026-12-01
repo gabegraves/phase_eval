@@ -269,7 +269,7 @@ class BudgetUse(Record):
 class RunReceipt(Record):
     start: AttemptRef  # the RunStart, or the ImportRun for an imported trial
     origin: Literal["live", "imported"]
-    environment: Environment  # imported Harbor trials are harbor_container
+    environment: Environment | Literal["unknown"]  # imports do not establish their runtime
     agent: str  # principal id for live runs, recorded model id for imports
     model_requested: str | None
     models_observed: tuple[str, ...]
@@ -301,7 +301,7 @@ def _import_receipt(digest: AttemptDigest, attempt: ChildAttempt) -> RunReceipt:
     return RunReceipt(
         start=digest,
         origin="imported",
-        environment="harbor_container",
+        environment="unknown",
         agent=result.agent.model_id,
         model_requested=None,
         models_observed=(),

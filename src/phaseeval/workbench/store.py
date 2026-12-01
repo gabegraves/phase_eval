@@ -37,9 +37,6 @@ import json
 import os
 import re
 import shutil
-import stat
-import subprocess
-import tempfile
 import uuid
 from collections import deque
 from collections.abc import Callable, Mapping
@@ -50,6 +47,17 @@ from typing import Literal, Protocol
 
 from pydantic import Field, JsonValue, TypeAdapter, ValidationError
 
+from detrix_platform.review.custody import (  # noqa: F401  PhaseEval re-exports
+    MAX_RECORD_BYTES,
+    CustodyError,
+    InboxPathError,
+    resolve_inbox_path,
+)
+from detrix_platform.review.custody import atomic_write_bytes as _atomic_write_bytes
+from detrix_platform.review.custody import fsync_directory as _fsync_directory
+from detrix_platform.review.custody import publish_once as _publish_once
+from detrix_platform.review.custody import read_bytes as _read_bytes
+from detrix_platform.review.custody import require_directory as _directory
 from phaseeval.api.auth import (
     LABEL_MODE_ROLES,
     AuthorizationError,
@@ -58,6 +66,7 @@ from phaseeval.api.auth import (
     PrincipalType,
     authorize_case_operation,
 )
+from phaseeval.source_version import git_output
 
 from .evidence import (
     Comparison,
@@ -102,6 +111,7 @@ from .model import (
     ImportRun,
     InfraFailure,
     MalformedToolUse,
+    OptionalTiming,
     Record,
     Recorded,
     RecordedPlayback,
@@ -167,6 +177,7 @@ class ActionRequest(Record):
     rationale: str = Field(default="", max_length=20_000)
     action: JsonValue
     completion: CompletionReceipt | None = None  # agents with inline receipts only
+    timing: OptionalTiming  # people only; like the rationale, never part of the key's arguments
 
 
 AttemptView = ActorAttemptView | RevealedAttemptView
@@ -175,10 +186,6 @@ AttemptView = ActorAttemptView | RevealedAttemptView
 class AttemptAccessError(PermissionError):
     """Unknown digest, missing grant, or a read outside the caller's projection. One error for
     all three so a caller cannot probe which digests exist."""
-
-
-class CustodyError(ValueError):
-    """Bytes on disk disagree with their digest, or a path is unsafe."""
 
 
 class ActionRefused(ValueError):
@@ -232,106 +239,20 @@ def check_claim(claim: IdempotencyClaim, request_sha256: Digest) -> AttemptRef:
 # ---------------------------------------------------------------------------
 
 
-class InboxPathError(PermissionError):
-    """A path outside the inbox root, absolute, or through a symlink."""
-
-
-def resolve_inbox_path(inbox: Path, relative: str) -> Path:
-    """The only way an ingest or import path becomes a file (R29, AE9). Ingest resolves inside
-    the inbox root, the import route inside the import root."""
-    candidate = Path(relative)
-    if candidate.is_absolute() or ".." in candidate.parts:
-        raise InboxPathError("paths are relative to the inbox root")
-    root = inbox.resolve(strict=True)
-    current = root
-    for part in candidate.parts:
-        current = current / part
-        if current.is_symlink():
-            raise InboxPathError("paths do not pass through symlinks")
-    resolved = current.resolve(strict=True)
-    if not resolved.is_relative_to(root):
-        raise InboxPathError("paths stay inside the inbox root")
-    return resolved
-
-
 # ---------------------------------------------------------------------------
 # Custody primitives, kept from attempt_store.py
 # ---------------------------------------------------------------------------
 
-MAX_RECORD_BYTES = 32 * 1024 * 1024
 MAX_BLOB_BYTES = 64 * 1024 * 1024
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 _DENIED = "attempt access denied"
 
 
-def _read_bytes(path: Path, maximum: int = MAX_RECORD_BYTES) -> bytes:
-    """Read the very bytes being checked, refusing symlinks and special files."""
-    try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(descriptor, "rb") as handle:
-            metadata = os.fstat(handle.fileno())
-            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > maximum:
-                raise CustodyError("custody file is not a bounded regular file")
-            data = handle.read(maximum + 1)
-    except OSError as exc:
-        raise CustodyError("custody file is unavailable") from exc
-    if len(data) > maximum:
-        raise CustodyError("custody file exceeds byte limit")
-    return data
-
-
-def _fsync_directory(path: Path) -> None:
-    descriptor = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
-
-
-def _write_temporary(directory: Path, name: str, data: bytes) -> Path:
-    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd, raw_temporary = tempfile.mkstemp(prefix=f".{name}.", suffix=".partial", dir=directory)
-    os.fchmod(fd, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    return Path(raw_temporary)
-
-
-def _atomic_write_bytes(path: Path, data: bytes) -> None:
-    temporary = _write_temporary(path.parent, path.name, data)
-    try:
-        os.replace(temporary, path)
-        _fsync_directory(path.parent)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
-def _publish_once(path: Path, data: bytes) -> bool:
-    """O_EXCL with complete bytes: link a fsynced temporary into place, so a crash never leaves
-    a partial file under the final name. False when the name already exists."""
-    temporary = _write_temporary(path.parent, path.name, data)
-    try:
-        os.link(temporary, path)
-    except FileExistsError:
-        return False
-    finally:
-        temporary.unlink(missing_ok=True)
-    _fsync_directory(path.parent)
-    return True
-
-
 def _touch(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600))
     _fsync_directory(path.parent)
-
-
-def _directory(path: Path) -> None:
-    if not stat.S_ISDIR(os.lstat(path).st_mode):
-        raise CustodyError("custody directory is unsafe")
 
 
 def _json_bytes(value: object) -> bytes:
@@ -355,15 +276,7 @@ Path_ = tuple[tuple[AttemptDigest, Attempt], ...]  # root first
 
 @cache
 def _axa_git_sha() -> str:
-    found = subprocess.run(
-        ["git", "rev-parse", "HEAD"],
-        cwd=Path(__file__).parent,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=10,
-    )
-    return found.stdout.strip() or "unknown"
+    return git_output(Path(__file__).resolve().parents[3], "rev-parse", "HEAD") or "unknown"
 
 
 def _tool(name: str) -> ToolIdentity:
@@ -432,8 +345,6 @@ def _run(path: Path_, principal_id: str) -> int | None:
 def _steps(path: Path_) -> tuple[Step, ...]:
     """A root-first path without its root, as the fold takes it."""
     return tuple((digest, attempt) for digest, attempt in path[1:] if isinstance(attempt, ChildAttempt))
-
-
 
 
 def _refuse_label_mode(principal: Principal) -> None:
@@ -586,6 +497,8 @@ class WorkbenchStore:
 
         if request.completion is not None and not agent:
             raise ActionRefused("only agents send completion receipts")
+        if request.timing is not None and principal.principal_type is not PrincipalType.USER:
+            raise ActionRefused("only a person reports review timing")
         actor = actor_for(
             principal,
             completion=request.completion,
@@ -718,7 +631,7 @@ class WorkbenchStore:
         annotation: Annotation
         match request:
             case NoteRequest():
-                annotation = Note(author=author, created_at_utc=now, text=request.text)
+                annotation = Note(author=author, created_at_utc=now, text=request.text, timing=request.timing)
             case PreferenceRequest():
                 if request.chosen != target:
                     raise ActionRefused("a preference is recorded on its chosen attempt")
@@ -731,6 +644,7 @@ class WorkbenchStore:
                     rejected=request.rejected,
                     reason=request.reason,
                     created_at_utc=now,
+                    timing=request.timing,
                 )
         self._annotate(target, annotation)
         return annotation
@@ -952,10 +866,10 @@ class WorkbenchStore:
             raise AttemptAccessError(_DENIED)
         return path
 
-    def read_blob(self, sha256: BlobDigest) -> bytes:
+    def read_blob(self, sha256: BlobDigest, *, maximum: int = MAX_BLOB_BYTES) -> bytes:
         """Blob bytes by digest, re-checked on read. Trusted callers that already authorized the
         attempt referencing them, as for walk (W3 view)."""
-        return self._read_blob(sha256)
+        return self._read_blob(sha256, maximum=maximum)
 
     def walk(self, root: AttemptDigest) -> tuple[tuple[AttemptDigest, Attempt], ...]:
         """Every referenced attempt under a root, breadth first, for policy and export. Trusted
@@ -1122,6 +1036,7 @@ class WorkbenchStore:
             "rationale": "" if actor == GUARD else request.rationale,
             "idempotency_key": request.idempotency_key,
             "created_at_utc": self._clock(),
+            "timing": None if actor == GUARD else request.timing,
         }
         try:
             return ChildAttempt(**fields, action=action, outcome=outcome)
@@ -1198,10 +1113,10 @@ class WorkbenchStore:
             return ()
         return tuple(AttemptDigest(name) for name in sorted(os.listdir(directory)) if _HEX64.fullmatch(name))
 
-    def _read_blob(self, sha256: BlobDigest) -> bytes:
+    def _read_blob(self, sha256: BlobDigest, *, maximum: int = MAX_BLOB_BYTES) -> bytes:
         if not _HEX64.fullmatch(sha256):
             raise CustodyError("blob digests are 64 hex")
-        data = _read_bytes(self.root / "blobs" / sha256, MAX_BLOB_BYTES)
+        data = _read_bytes(self.root / "blobs" / sha256, maximum)
         if hashlib.sha256(data).hexdigest() != sha256:
             raise CustodyError("blob bytes disagree with their digest")
         return data

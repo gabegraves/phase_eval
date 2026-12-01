@@ -346,6 +346,7 @@ class RefinementConfig:
     eps2: str = "0_-0.05^0.05"
     # BGMN background polynomial degree (RU=). None keeps BGMN's default.
     background_order: int | None = None
+    fit_range: tuple[float, float] | None = None  # 2-theta degrees, inclusive BGMN WMIN/WMAX
     max_restarts: int = 0
     rpb_improvement_threshold: float = 2.0
     pawley_rwp_threshold: float | None = 35.0
@@ -423,6 +424,8 @@ class RefinementConfig:
             "gsasii_refine_sample_microstrain": self.gsasii_refine_sample_microstrain,
             "gsasii_refine_sample_shift": self.gsasii_refine_sample_shift,
         }
+        if self.fit_range is not None:
+            d["fit_range"] = list(self.fit_range)
         return d
 
     @classmethod

@@ -30,11 +30,9 @@
   .topbar nav { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; }
   .topbar nav a { color: var(--ink-3); text-decoration: none; }
   .topbar nav a:hover { color: var(--fg); }
+  .topbar nav.sections { order: 1; flex-basis: 100%; }
   .session { margin-left: auto; font-size: 12.5px; color: var(--ink-3); display: flex; gap: 10px; align-items: center; }
   .qbtn { background: none; border: 1px solid var(--line-strong); border-radius: 8px; padding: 3px 10px; font: 500 12px/1.4 var(--mono); color: var(--ink-2); min-height: 28px; }
-  form#auth { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
-  form#auth input { flex: 1 1 260px; max-width: 420px; background: #0a0f14; border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; }
-  form#auth .hint { margin: 0; }
   #error { color: var(--no); margin: 8px 0 0; min-height: 0; }
   .meta, .hint { color: var(--ink-3); font-size: 12.5px; margin: 10px 0; }
   .summary { font-size: 15px; color: var(--ink-2); margin: 14px 0 6px; max-width: 78ch; }
@@ -84,9 +82,10 @@
   .runs-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 22px 0 8px; }
   .runs-bar h2 { margin: 0; }
   .filter { font-size: 12.5px; color: var(--ink-2); }
-  .runs { display: grid; grid-template-columns: minmax(210px, 1.2fr) 118px repeat(5, minmax(96px, 0.8fr)) minmax(150px, 0.9fr) 64px 92px; border-top: 1px solid var(--line); }
+  .runs { display: grid; grid-template-columns: minmax(180px, 1.2fr) 100px repeat(5, minmax(96px, 0.8fr)) minmax(130px, 0.9fr) 118px 92px; border-top: 1px solid var(--line); }
   .runs > div, .runs .row > div { padding: 6px 6px; border-bottom: 1px solid var(--line-soft); display: flex; align-items: center; min-width: 0; }
   .runs .hd { font-size: 12px; color: var(--ink-3); padding-top: 8px; padding-bottom: 6px; }
+  .runs .row { display: contents; }
   .runs .hd.on { color: var(--accent); }
   .runs .run { flex-direction: column; align-items: flex-start; justify-content: center; }
   .runs .run b { font-weight: 600; }
@@ -97,6 +96,8 @@
   .chip { width: 100%; text-align: left; border-radius: 8px; padding: 4px 8px; border: 1px solid var(--line); background: none; display: flex; flex-direction: column; gap: 1px; color: var(--fg); }
   .chip b { font-weight: 600; font-size: 12.5px; }
   .chip small { font: 400 10.5px var(--mono); color: var(--ink-3); }
+  .step-name, .field-name { display: none; }
+  .reward-chip small { font-family: var(--sans); }
   .chip.pass { border-color: rgba(34,197,94,0.45); } .chip.pass b { color: var(--pass); }
   .chip.fail { border-color: rgba(239,68,68,0.55); background: rgba(239,68,68,0.08); } .chip.fail b { color: var(--no); }
   .chip.unknown b { color: var(--ink-3); }
@@ -140,7 +141,21 @@
   .trace li.at .s { color: var(--fg); }
   .trace li .tag { border: 0; padding: 0; }
   .links a { margin-right: 14px; }
-  @media (max-width: 900px) { .heat { grid-template-columns: repeat(2, 1fr); } .heat .colh { display: none; } .runs { grid-template-columns: 1fr 1fr; } .runs .hd { display: none; } }
+  @media (max-width: 1200px) {
+    .heat { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .heat .colh { display: none; }
+    .heat .rowh { grid-column: 1 / -1; }
+    .step-name { display: block; font: 500 12px var(--sans); color: var(--ink-2); }
+    .runs { display: block; border: 0; }
+    .runs .hd { display: none; }
+    .runs .row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 8px; padding: 6px; margin: 10px 0; }
+    .runs .row > div { border: 0; padding: 6px; }
+    .runs .row > .run, .runs .row > .end { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 4px; }
+    .runs .row > .labeled { display: block; }
+    .field-name { display: block; font-size: 11px; color: var(--ink-3); margin-bottom: 3px; }
+    .runs .run .mono { overflow-wrap: anywhere; }
+  }
+  @media (max-width: 500px) { main { padding: 16px 12px 40px; } .panel { padding: 12px; } dl.codes { grid-template-columns: 1fr; } dl.codes dd { margin-bottom: 6px; } }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -148,14 +163,10 @@
 <main>
   <div class="topbar">
     <h1><img class="logo-mark" src="/workbench/assets/phaseeval-mark.svg" alt="" width="50" height="22">PhaseEval scorecard</h1>
-    <nav><a href="/workbench">Review page</a><a href="#lead">Model by step</a><a href="#runs">Runs</a><a href="#failures">Failure modes</a><a href="#rl">Reward</a><a href="#pairs">Preference pairs</a><a href="#demo">Demo pairs</a><a href="#dataset">Dataset details</a><a href="#reconcile">Reconciliation</a></nav>
-    <span class="session" id="session" hidden><span id="session-text">Signed in with this tab's admin token</span> <button type="button" class="qbtn" id="signout">Sign out</button></span>
+    <nav aria-label="Other workflows"><a href="/gixrd">GIXRD workflow</a><a href="/workbench">PXRD review</a><a href="/workbench?kind=case-review">Case review</a><a href="/workbench?kind=giwaxs" id="giwaxs-link" hidden>GIWAXS review</a><a href="/data-review">Data review</a></nav>
+    <nav class="sections" id="sections" aria-label="Scorecard sections" hidden><a href="#lead">Model by step</a><a href="#runs">Runs</a><a href="#failures">Failure modes</a><a href="#rl">Reward</a><a href="#pairs">Preference pairs</a><a href="#demo">Demo pairs</a><a href="#dataset">Dataset details</a><a href="#reconcile">Reconciliation</a></nav>
+    <span class="session" id="session"></span>
   </div>
-  <form id="auth" hidden>
-    <input id="token" type="password" autocomplete="off" placeholder="admin owner token" aria-label="admin owner token">
-    <button type="submit" class="qbtn">Sign in</button>
-    <p class="hint">Admin owner only. The token stays in this tab (sessionStorage) and goes out as a bearer header.</p>
-  </form>
   <p id="error" role="alert"></p>
   <div id="tables" class="scroll"></div>
 </main>
@@ -163,9 +174,9 @@
   <header><button type="button" class="close qbtn" id="close">Close</button><h3 id="p-title"></h3><div id="p-sub" class="meta"></div></header>
   <div class="body" id="p-body"></div>
 </aside>
+<script src="/workbench/assets/user-session.js"></script>
 <script>
-  const KEY = "axa.dashboard.token";  // the dashboard's key: one admin login serves both pages in this tab
-  const tokenInput = document.getElementById("token");
+  const session = window.PhaseEvalSession;  // the owner's browser session (api/user_session.py); no token on this page
   const error = document.getElementById("error");
   const panel = document.getElementById("panel");
   let VIEW = null;
@@ -176,34 +187,37 @@
   const SOURCE = { expert_label: "expert label", reference_match: "published reference", deterministic_check: "deterministic check", model_judge: "model judge" };
   const SHORT = { expert_label: "expert", reference_match: "reference", deterministic_check: "check", model_judge: "judge" };
   const TAGCLASS = { reference_match: "ref", model_judge: "judge" };
-  const GLYPH = { pass: "✓ pass", fail: "✕ fail", unknown: "? unknown", disputed: "! disputed", noanswer: "– no answer" };
+  const GLYPH = { pass: "Pass", fail: "Fail", unknown: "Not assessed", disputed: "Disputed", noanswer: "No answer" };
+  const REWARD_NAMES = { answered: "Answer submitted", k2_residual: "Residual threshold check", k1_refinement: "Refinement check", k5_amounts: "Reported amounts match the fit", reference_phase_list: "Phase list matches the reference", judge_phase_supported: "Model judge: phase support", judge_fit_supports: "Model judge: conclusion supported" };
   // Disputed and no-answer are subsets of fail: every count still holds them as fails; the page shows them apart.
   const kindOf = (s) => (s.outcome !== "fail" ? s.outcome : s.disputed ? "disputed" : s.no_answer ? "noanswer" : "fail");
   const agentFail = (s) => s.outcome === "fail" && !s.disputed && !s.no_answer;
-  function token() { try { return sessionStorage.getItem(KEY); } catch (e) { return null; } }
-  // state: "token" (this tab holds the admin token), "local" (the server runs in local mode and
-  // knows this machine's owner), "none" (show the token box), "pending" (asking the server).
-  function signedIn(state) {
-    document.getElementById("auth").hidden = state !== "none";
-    document.getElementById("session").hidden = state !== "token" && state !== "local";
-    document.getElementById("session-text").textContent = state === "local" ? "Local mode: this machine's owner" : "Signed in with this tab's admin token";
-    document.getElementById("signout").hidden = state !== "token";
+  // Sign out in any tab, or an ended session, drops every table this page loaded.
+  function signedOut() {
+    VIEW = null; FILTER = null;
+    document.getElementById("giwaxs-link").hidden = true;
+    document.getElementById("sections").hidden = true;
+    document.getElementById("tables").innerHTML = "";
+    panel.classList.remove("open");
   }
-  const bearer = () => { const t = token(); return t ? { Authorization: "Bearer " + t } : {}; };
   async function load() {
-    const t = token();
-    signedIn("pending");
     error.textContent = "";
-    // Ask without a token first: a server in local mode answers its own machine directly.
-    const response = await fetch("/api/attempts/scorecard" + (SCOPE ? "?model=" + encodeURIComponent(SCOPE) : ""), { headers: bearer(), cache: "no-store" });
+    try {
+      if (!await session.boot({ mode: "owner", mount: document.getElementById("session"), onSignedOut: signedOut })) return;
+    } catch (e) { error.textContent = e.message; return; }
+    let response;
+    try {
+      response = await session.fetch("/api/attempts/scorecard" + (SCOPE ? "?model=" + encodeURIComponent(SCOPE) : ""), { cache: "no-store" });
+    } catch (e) { error.textContent = e.message; return; }
     if (!response.ok) {
-      const refused = response.status === 401 || response.status === 403;
-      if (refused) signedIn("none");
-      if (t || !refused) error.textContent = "Scorecard request failed: " + response.status + (refused ? ". This page needs the admin owner token." : ".");
+      const detail = await response.json().then((b) => typeof b?.detail === "string" ? b.detail : "", () => "");
+      error.textContent = response.status === 403 ? "The scorecard is for the admin owner." : "Scorecard unavailable: " + (detail || "HTTP " + response.status) + ".";
       return;
     }
     const body = await response.json();
-    signedIn(body.local_mode ? "local" : "token");
+    if (!session.user) return;  // signed out while the tables loaded
+    document.getElementById("sections").hidden = false;  // its links target the tables loaded below
+    document.getElementById("giwaxs-link").hidden = false;  // the scorecard answers only the admin owner
     VIEW = body.view;
     document.getElementById("tables").innerHTML = body.html;  // escaped server-side (scorecard.render)
     drawLead();
@@ -224,7 +238,7 @@
   }
   function tagFor(model, step) {
     const src = sourcesOf(model, step);
-    if (!src.length) return '<span class="tag none">no source decides</span>';
+    if (!src.length) return '<span class="tag none">no assessment</span>';
     return src.map(([s, n]) => `<span class="tag ${TAGCLASS[s] || ""}">${esc(SOURCE[s])}${src.length > 1 ? " " + n : ""}</span>`).join(" ");
   }
   function drawLead() {
@@ -237,8 +251,9 @@
     const scope = SCOPE
       ? `<p class="scope">Only ${esc(SCOPE)} runs on this page. <a class="qbtn" href="/scorecard">Show all models</a></p>`
       : `<p class="scope">Models: <a class="qbtn" href="/scorecard" aria-current="true">All</a>${decided.map((r) => `<a class="qbtn" href="/scorecard?model=${encodeURIComponent(r.model)}">${esc(r.model)} only</a>`).join("")}</p>`;
-    let html = scope + `<p class="summary"><b>${VIEW.episodes.length} agent runs</b> on ${esc(cases.join(", "))} by ${decided.length} ${decided.length === 1 ? "model" : "models"}. Each number names its source: <span class="tag ref">published reference</span> <span class="tag">deterministic check</span> <span class="tag judge">model judge</span>. ${expert ? `<b>${expert} expert labels.</b>` : `<span class="tag none">no expert labels yet</span>`}</p>`;
-    html += `<section class="panel" id="heat-panel"><header><h2>Model by step</h2><span class="hint">Each cell: runs that pass that step, over all of the model's runs (n). Click a cell to list those runs.</span></header><div class="heat" role="grid">`;
+    let html = scope + `<p class="summary"><b>${VIEW.episodes.length} agent runs</b> on ${esc(cases.join(", "))} by ${decided.length} ${decided.length === 1 ? "model" : "models"}. ${expert ? `${expert} expert labels recorded.` : "No expert labels recorded."}</p>`;
+    html += `<p class="hint">This scorecard covers the exported dataset named above. It does not include every project in the review queue. Automated checks do not establish scientific correctness.</p>`;
+    html += `<section class="panel" id="heat-panel"><header><h2>Checks by workflow step</h2><span class="hint">Passing runs / all runs. Select a step to inspect its evidence. The source below each count tells you who or what assessed it.</span></header><div class="heat" role="grid">`;
     html += `<div class="colh"></div>` + steps.map((d) => `<div class="colh">${esc(d.title)}</div>`).join("");
     for (const row of decided) {
       html += `<div class="rowh"><b>${esc(row.model)}</b><span>n = ${row.episodes} runs</span></div>`;
@@ -246,11 +261,11 @@
         const c = row.cells[d.step];
         const agent = c.failed - c.disputed - c.no_answer;
         const p = c.passed / c.denominator, f = agent / c.denominator, dd = c.disputed / c.denominator, na = c.no_answer / c.denominator, u = c.unknown / c.denominator;
-        const tint = p >= f ? `rgba(34,197,94,${(0.06 + 0.34 * p).toFixed(3)})` : `rgba(239,68,68,${(0.06 + 0.34 * f).toFixed(3)})`;
-        const parts = [`${agent} fail`, c.disputed ? `${c.disputed} disputed` : "", c.no_answer ? `${c.no_answer} no answer` : "", `${c.unknown} unknown`].filter(Boolean).join(", ");
+        const tint = u === 1 ? "var(--surface)" : p >= f ? `rgba(34,197,94,${(0.06 + 0.34 * p).toFixed(3)})` : `rgba(239,68,68,${(0.06 + 0.34 * f).toFixed(3)})`;
+        const parts = [`${agent} fail`, c.disputed ? `${c.disputed} disputed` : "", c.no_answer ? `${c.no_answer} no answer` : "", `${c.unknown} not assessed`].filter(Boolean).join(", ");
         const on = FILTER && FILTER.model === row.model && FILTER.step === d.step;
         html += `<button type="button" class="hm" data-model="${esc(row.model)}" data-hstep="${esc(d.step)}" aria-pressed="${on}" style="background:${tint}">
-          <span class="big">${c.passed}<small> / ${c.denominator} pass</small></span>
+          <span class="step-name">${esc(d.title)}</span><span class="big">${c.passed}<small> / ${c.denominator} pass</small></span>
           <span class="bar" aria-hidden="true"><i class="p" style="width:${(p * 100).toFixed(1)}%"></i><i class="f" style="width:${(f * 100).toFixed(1)}%"></i><i class="d" style="width:${(dd * 100).toFixed(1)}%"></i><i class="n" style="width:${(na * 100).toFixed(1)}%"></i><i class="u" style="width:${(u * 100).toFixed(1)}%"></i></span>
           <span class="sub">${parts}, n = ${c.denominator}</span>
           <span>${tagFor(row.model, d.step)}</span></button>`;
@@ -274,28 +289,32 @@
       ? `<span class="filter">${runs.length} runs of <b>${esc(FILTER.model)}</b>, ordered by ${esc(title(FILTER.step))}: fail, unknown, pass</span> <button type="button" class="qbtn" id="clear-filter">Show all ${VIEW.episodes.length} runs</button>`
       : `<span class="filter">All ${runs.length} runs. Click a step to open its evidence and the trace at that step; the ringed step is the first one that fails.</span>`;
     html += `</div><div class="runs" role="table">`;
-    html += `<div class="hd">Run</div><div class="hd">Ending, Rwp</div>` + steps.map((d) => `<div class="hd ${FILTER && FILTER.step === d.step ? "on" : ""}">${esc(d.title)}</div>`).join("") + `<div class="hd">First failing step</div><div class="hd">Reward v0.1</div><div class="hd">Analyst coding</div>`;
+    html += `<div class="hd">Run</div><div class="hd">Ending, Rwp</div>` + steps.map((d) => `<div class="hd ${FILTER && FILTER.step === d.step ? "on" : ""}">${esc(d.title)}</div>`).join("") + `<div class="hd">First failing step</div><div class="hd">Provisional reward</div><div class="hd">Agent audit</div>`;
     for (const e of runs) {
       const first = e.steps.find(agentFail);
       const ended = e.steps.find((s) => s.no_answer);
-      html += `<div class="row" id="ep-${esc(e.episode)}" style="display:contents">`;
+      html += `<div class="row" id="ep-${esc(e.episode)}">`;
       html += `<div class="run"><b>${esc(e.case_id)} ${esc(e.model)}</b><span class="mono">${esc(e.job)}</span></div>`;
       html += `<div class="end">${esc(e.end)}<span class="rw">${e.rwp_percent == null ? "no fit" : "Rwp " + e.rwp_percent.toFixed(2) + "%"}</span></div>`;
       for (const s of e.steps) {
         const isFirst = first && first.step === s.step;
         const kind = kindOf(s);
-        const sub = kind === "noanswer" ? "budget or timeout" : (s.source ? SHORT[s.source] : "no source") + (s.failure_code ? " " + s.failure_code : "");
+        const sub = kind === "noanswer" ? "budget or timeout" : (s.source ? SOURCE[s.source] : "no assessment recorded") + (s.failure_code ? " " + s.failure_code : "");
         const hint = `${title(s.step)}: ${kind === "noanswer" ? "no answer, the run ended on its budget or time limit" : kind === "disputed" ? "misses the published reference only on a disputed phase" : s.outcome}${s.source ? " (" + SOURCE[s.source] + ")" : ""}${s.failure_code ? ". " + s.failure_code + ": " + codeTitle(s.failure_code) : ""}`;
-        html += `<div class="${FILTER && FILTER.step === s.step ? "col-on" : ""}"><button type="button" class="chip ${kind} ${isFirst ? "first" : ""}" data-ep="${esc(e.episode)}" data-step="${esc(s.step)}" title="${esc(hint)}"><b>${GLYPH[kind]}</b><small>${esc(sub)}</small></button></div>`;
+        html += `<div class="${FILTER && FILTER.step === s.step ? "col-on" : ""}"><button type="button" class="chip ${kind} ${isFirst ? "first" : ""}" data-ep="${esc(e.episode)}" data-step="${esc(s.step)}" aria-label="${esc(hint)}" title="${esc(hint)}"><span class="step-name">${esc(title(s.step))}</span><b>${kind === "pass" && s.source === "deterministic_check" ? "Check passed" : GLYPH[kind]}</b><small>${esc(sub)}</small></button></div>`;
       }
-      html += `<div class="firstfail">${first ? `<b>${esc(title(first.step))}</b>&nbsp;${esc(SHORT[first.source] || "")} ${esc(first.failure_code || "")}` : ended ? "no answer (budget or timeout)" : "none"}</div>`;
-      html += `<div class="rw" title="Reward v0.1 total, 0 to 0.80 (judge share ${e.reward.judge.toFixed(2)} not counted; training ${e.reward.training.toFixed(2)}): ${esc(e.reward.terms.map((t) => t.id + " " + (t.weight * t.value).toFixed(2)).join(", "))}">${e.reward.validity === "valid" ? e.reward.total.toFixed(2) : "invalid"}</div>`;
-      html += `<div>${e.analyst ? `<button type="button" class="chip analyst" data-ep="${esc(e.episode)}" data-step="analyst" title="${esc(e.analyst.code + ": " + codeTitle(e.analyst.code))}"><b>${esc(e.analyst.code)}</b><small>${e.analyst.disputed ? "disputed" : "first divergence"}</small></button>` : `<span class="na">${e.analyst_none ? "none found" : "not coded"}</span>`}</div>`;
+      html += `<div class="firstfail labeled"><span class="field-name">First failing step</span>${first ? `<b>${esc(title(first.step))}</b>&nbsp;${esc(SHORT[first.source] || "")} ${esc(first.failure_code || "")}` : ended ? "No answer: budget or timeout" : "None identified"}</div>`;
+      html += `<div><button type="button" class="chip reward-chip" data-ep="${esc(e.episode)}" data-step="reward"><small>Provisional reward</small><b>${e.reward.validity === "valid" ? e.reward.total.toFixed(2) + " subtotal" : "Invalid run"}</b><small>View calculation</small></button></div>`;
+      html += `<div class="labeled"><span class="field-name">Agent audit</span>${e.analyst ? `<button type="button" class="chip analyst" data-ep="${esc(e.episode)}" data-step="analyst" title="${esc(e.analyst.code + ": " + codeTitle(e.analyst.code))}"><b>${esc(e.analyst.code)}</b><small>${e.analyst.disputed ? "disputed" : "first divergence"}</small></button>` : `<span class="na">${e.analyst_none ? "No issue identified" : "Not assessed"}</span>`}</div>`;
       html += `</div>`;
     }
-    html += `</div><dl class="codes">${VIEW.failure_codes.map((c) => `<dt>${esc(c.code)}</dt><dd>${esc(codeTitle(c.code))}</dd>`).join("")}<dt>Reward v0.1</dt><dd>0 to 0.80 per run, from the checks and the published reference. The 0.20 model-judge share is shown apart and never counted. A run with no answer scores 0, and an infrastructure failure reads invalid, not 0. The training reward is 0 until the case is admitted and a reward is pinned (spec in the Reward section).</dd><dt>Analyst coding</dt><dd>where an agent's reading of the trace against custody puts the first divergence; not an expert label.</dd></dl>`;
+    html += `</div><dl class="codes">${VIEW.failure_codes.map((c) => `<dt>${esc(c.code)}</dt><dd>${esc(codeTitle(c.code))}</dd>`).join("")}<dt>Provisional reward</dt><dd>A weighted subtotal of the automated checks only, with a maximum of ${rewardCeiling().toFixed(2)}. Reference coverage and model-judge items are reported but never counted. It does not measure scientific accuracy. Select a subtotal to see each contribution and missing evidence. Training remains on hold.</dd><dt>Agent audit</dt><dd>An AI-generated reading of where the run first went wrong. It is separate from expert review.</dd></dl>`;
     return html;
   }
+  // The server's total counts deterministic checks only (scorecard.reward_breakdown); reference
+  // coverage and model-judge items are reported and excluded. The ceiling follows from the spec.
+  const counted = (c) => c?.source === "deterministic_check";
+  const rewardCeiling = () => (VIEW?.reward_spec?.components || []).filter(counted).reduce((s, c) => s + c.weight, 0);
   function codeTitle(code) {
     const c = (VIEW.failure_codes || []).find((x) => x.code === code);
     if (!c) return "";
@@ -303,7 +322,8 @@
     return plain[code] || c.title;
   }
   async function downloadPairs(path, name) {
-    const response = await fetch("/api/attempts/scorecard/" + path, { headers: bearer() });
+    let response;
+    try { response = await session.fetch("/api/attempts/scorecard/" + path); } catch (e) { error.textContent = e.message; return; }
     if (!response.ok) { error.textContent = "Pairs request failed: " + response.status; return; }
     const url = URL.createObjectURL(await response.blob());
     const a = Object.assign(document.createElement("a"), { href: url, download: name });
@@ -314,7 +334,17 @@
     if (!e) return;
     const trace = VIEW.traces[epId] || [];
     let at = null, html = "";
-    if (stepName === "analyst") {
+    if (stepName === "reward") {
+      document.getElementById("p-title").textContent = "Provisional reward calculation";
+      html += `<p class="shortfall">This weighted subtotal of the automated checks is not accuracy, confidence, or expert approval. Missing evidence contributes zero. Reference coverage and model-judge items are shown but never counted.</p><p>Specification: <code>${esc(e.reward.spec_version)}</code></p>`;
+      html += `<table class="readings"><thead><tr><th>Component</th><th>Weight</th><th>Contribution</th><th>Evidence</th></tr></thead><tbody>`;
+      for (const t of e.reward.terms) {
+        const c = VIEW.reward_spec.components.find((x) => x.id === t.id);
+        html += `<tr><td>${esc(REWARD_NAMES[t.id] || t.id)}<span class="sub">${esc(c?.check || t.id)}</span></td><td>${t.weight.toFixed(2)}</td><td>${t.missing ? "Missing" : (t.weight * t.value).toFixed(2)}${counted(c) ? "" : " · excluded"}</td><td><details><summary>${t.missing ? "Why missing" : "Check evidence"}</summary><p>${esc(t.detail)}</p><p>Rule: ${esc(c?.rule || "")}</p></details></td></tr>`;
+      }
+      const lacking = e.reward.terms.filter((t) => t.missing), lackingCounted = lacking.filter((t) => counted(VIEW.reward_spec.components.find((x) => x.id === t.id))).length;
+      html += `</tbody></table><p><b>${e.reward.validity === "valid" ? "Subtotal: " + e.reward.total.toFixed(2) + " of a possible " + rewardCeiling().toFixed(2) : "Invalid run: infrastructure failure"}.</b> ${lackingCounted} counted and ${lacking.length - lackingCounted} excluded components lack evidence.</p><h4>Training reward withheld</h4><ul>${e.reward.training_withheld.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    } else if (stepName === "analyst") {
       const a = e.analyst;
       at = a.call_index;
       document.getElementById("p-title").textContent = `Analyst coding ${a.code}: ${e.job}`;
@@ -338,11 +368,11 @@
     }
     document.getElementById("p-sub").innerHTML = `${esc(e.case_id)} · ${esc(e.model)} · <span class="mono">${esc(e.job)}</span> · ${esc(e.end)}${e.rwp_percent != null ? ` · Rwp ${e.rwp_percent.toFixed(2)}%` : ""}`;
     html += `<p class="links">${e.snapshot ? `<a href="/workbench?snapshot=${encodeURIComponent(e.snapshot)}" target="_blank" rel="noopener">Open this answer's review page</a>` : `<span class="na">No answer snapshot, so no review page.</span>`}</p>`;
-    html += `<h4>Trace: ${trace.length} recorded calls${at != null ? `, opened at call ${at}` : ""}</h4><ol class="trace" id="trace">`;
+    html += `<details ${stepName === "reward" ? "" : "open"}><summary>Tool-call index · ${trace.length} calls${at != null ? ` · selected call ${at}` : ""}</summary><p class="hint">Summaries of recorded calls. Open the run's review page for the conversation and tool results.</p><ol class="trace" id="trace">`;
     for (const row of trace) {
       html += `<li class="${row.index === at ? "at" : ""}" data-i="${row.index}"><span>${row.index}</span><span class="tag">${esc(row.tool)}${row.marks.length ? "<br>" + esc(row.marks.join(", ")) : ""}</span><span class="s">${esc(row.summary)}</span></li>`;
     }
-    html += `</ol>`;
+    html += `</ol></details>`;
     document.getElementById("p-body").innerHTML = html;
     panel.classList.add("open");
     const hit = document.querySelector("#trace li.at");
@@ -373,19 +403,6 @@
   });
   document.getElementById("close").addEventListener("click", () => panel.classList.remove("open"));
   document.addEventListener("keydown", (event) => { if (event.key === "Escape") panel.classList.remove("open"); });
-  document.getElementById("auth").addEventListener("submit", (event) => {
-    event.preventDefault();
-    try { sessionStorage.setItem(KEY, tokenInput.value.trim()); } catch (e) { /* storage unavailable */ }
-    tokenInput.value = "";
-    load();
-  });
-  document.getElementById("signout").addEventListener("click", () => {
-    try { sessionStorage.removeItem(KEY); } catch (e) { /* storage unavailable */ }
-    VIEW = null; FILTER = null;
-    document.getElementById("tables").innerHTML = "";
-    panel.classList.remove("open");
-    signedIn("none");
-  });
   load();
 </script>
 </body>

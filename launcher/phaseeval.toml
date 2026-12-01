@@ -20,6 +20,18 @@ tokens = "generate"
 # download. Otherwise the absolute path of a BGMN install dir or of the bgmn executable.
 bgmn = "auto"
 
+# Optional remote GIWAXS review: set both to absolute paths. "none" preserves externally supplied
+# PHASEEVAL_GIWAXS_SOCKET / PHASEEVAL_GIWAXS_OWNER_FILE. The owner file holds server-only credentials.
+# ponytail: the operator maintains the private SSH socket forward; the launcher starts no tunnel.
+giwaxs_socket = "none"
+giwaxs_owner_file = "none"
+
+# Optional native tracking views: absolute paths to existing private SSH socket forwards.
+# "none" preserves externally supplied PHASEEVAL_MLFLOW_SOCKET / PHASEEVAL_LANGFUSE_SOCKET.
+# As with GIWAXS, the operator maintains the forwards; the launcher starts no tunnel.
+mlflow_socket = "none"
+langfuse_socket = "none"
+
 # Empty: ~/Library/Application Support/PhaseEval (macOS), $XDG_STATE_HOME/phaseeval or
 # ~/.local/state/phaseeval (Linux), %LOCALAPPDATA%\PhaseEval (Windows).
 state_dir = ""

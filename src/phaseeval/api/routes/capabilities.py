@@ -7,6 +7,7 @@ Refit needs a BGMN install the executor can find (refinement.bgmn.installer: $AX
 from __future__ import annotations
 
 from typing import Any
+from phaseeval.source_version import SOURCE_IDENTITY
 
 from fastapi import APIRouter
 
@@ -21,8 +22,11 @@ BGMN_MISSING = (
 
 router = APIRouter(tags=["capabilities"])
 
+LOADED_REVISION = (SOURCE_IDENTITY['commit'] or '')[:7] or 'source-' + SOURCE_IDENTITY['source_sha256'][:12]
+
 
 @router.get("/api/capabilities")
 def get_capabilities(principal: Authenticated) -> dict[str, Any]:
     available = BGMNInstaller().is_installed()
-    return {"refit": {"available": available, "note": "" if available else BGMN_MISSING}}
+    return {"refit": {"available": available, "note": "" if available else BGMN_MISSING},
+            "review_protocol": "xrd-method-v1", "loaded_revision": LOADED_REVISION, "source": SOURCE_IDENTITY}

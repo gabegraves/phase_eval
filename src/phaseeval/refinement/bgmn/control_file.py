@@ -315,6 +315,8 @@ def _format_phase_params(
     k1 = stage_config.k1
     if k1 == "fixed":
         parts.append("k1=0")
+    elif isinstance(k1, (int, float)):
+        parts.append(f"k1={k1:g}")
     else:
         parts.append(f"PARAM=k1={k1}")
 
@@ -322,6 +324,8 @@ def _format_phase_params(
     k2 = stage_config.k2
     if k2 == "fixed":
         parts.append("k2=0")
+    elif isinstance(k2, (int, float)):
+        parts.append(f"k2={k2:g}")
     else:
         parts.append(f"PARAM=k2={k2}")
 
@@ -329,6 +333,8 @@ def _format_phase_params(
     b1 = stage_config.b1
     if b1 == "fixed":
         parts.append("B1=0")
+    elif isinstance(b1, (int, float)):
+        parts.append(f"B1={b1:g}")
     else:
         parts.append(f"PARAM=B1={b1}")
 
@@ -539,6 +545,9 @@ def generate_sav(
         lines.append(f"RU={int(config.background_order)}")
 
     # 2-theta range bounds (optional)
+    if config.fit_range is not None:
+        wmin = config.fit_range[0] if wmin is None else wmin
+        wmax = config.fit_range[1] if wmax is None else wmax
     if wmin is not None:
         lines.append(f"WMIN={wmin}")
     if wmax is not None:

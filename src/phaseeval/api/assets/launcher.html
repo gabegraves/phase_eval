@@ -19,17 +19,28 @@
 </main>
 <script>
   // The launcher opened this page with a one-time nonce in the fragment, which never reaches the
-  // server or its log. Drop it from the address bar first, then trade it once for the session
-  // tokens, each stored under the sessionStorage key its page reads.
+  // server or its log. Drop it from the address bar first, then trade it once for the HttpOnly
+  // session cookie every PhaseEval tab of this browser shares. No token reaches this page.
   const nonce = new URLSearchParams(location.hash.slice(1)).get("n") || "";
   const review = new URLSearchParams(location.hash.slice(1)).get("review") === "1";
+  const gixrd = new URLSearchParams(location.hash.slice(1)).get("page") === "gixrd" ? "/gixrd" : null;
   history.replaceState(null, "", location.pathname);
   const status = document.getElementById("status");
   const error = document.getElementById("error");
+  // The page a signed-out tab asked to return to (user-session.js), if it asked in the last 10 minutes.
+  // The server accepts only a local PhaseEval page; anything else lands on the default.
+  function intendedPage() {
+    try {
+      const saved = JSON.parse(localStorage.getItem("phaseeval.signin.next") || "null");
+      localStorage.removeItem("phaseeval.signin.next");
+      return saved && Date.now() - saved.at < 600000 ? String(saved.path) : null;
+    } catch (e) { return null; }
+  }
   async function signIn() {
     if (!nonce) { status.textContent = ""; error.textContent = "No sign-in code. Launch PhaseEval again to open a signed-in window."; return; }
+    const next = gixrd || intendedPage() || (review ? "/workbench" : null);
     const response = await fetch("/api/launcher/exchange", {
-      method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nonce }),
+      method: "POST", cache: "no-store", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nonce, next }),
     });
     if (!response.ok) {
       status.textContent = "";
@@ -37,9 +48,10 @@
       return;
     }
     const body = await response.json();
-    try { for (const [key, value] of Object.entries(body.session_storage)) sessionStorage.setItem(key, value); }
-    catch (e) { error.textContent = "This browser blocks session storage, so PhaseEval cannot keep you signed in."; return; }
-    location.replace(review ? "/workbench" : body.next);
+    // Bearer tokens from an older sign-in are dead weight: pages now use the cookie only.
+    for (const key of ["axa.dashboard.token", "axa.owner_token", "axa.giwaxs_owner_token"]) { try { sessionStorage.removeItem(key); } catch (e) {} }
+    try { new BroadcastChannel("phaseeval.user-session").postMessage({ type: "login", user: body.user.id }); } catch (e) {}
+    location.replace(body.next);
   }
   signIn();
 </script>

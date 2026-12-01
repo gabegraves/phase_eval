@@ -43,7 +43,7 @@ from scipy.signal import find_peaks
 
 from phaseeval.api.auth import Principal
 
-from . import chemistry
+from . import chemistry, reviewer_context
 from .chemistry import ChemistryEvidence
 from .model import (
     AddPhases,
@@ -464,7 +464,7 @@ def k2(dia: Dia) -> dict[str, Any]:
 def lattice_rows(fit: FitRecord, library: Library) -> list[dict[str, Any]]:
     rows = []
     for phase in fit.phases:
-        initial = library.cif[phase["id"]].cell if phase["id"] in library.cif else {}
+        initial = phase.get("initial_cell") or (library.cif[phase["id"]].cell if phase["id"] in library.cif else {})
         shifts = {}
         for axis in "abc":
             value, start = (phase.get("cell") or {}).get(axis), initial.get(axis)
@@ -600,9 +600,10 @@ def read_receipts(store: Any, refs: Sequence[ArtifactRef]) -> Receipts:
 
 
 def _recorded_fit(
-    label: str, result: Mapping[str, Any], request: Mapping[str, Any] | None
+    label: str, result: Mapping[str, Any], request: Mapping[str, Any] | None,
+    stage: str = "rietveld",
 ) -> FitRecord:
-    final = result.get("rietveld")
+    final = result.get(stage)
     stages = {
         stage: {"rwp": s.get("rwp"), "gof": s.get("gof"), "converged": s.get("converged")}
         for stage in ("pawley", "rietveld_lattice", "rietveld_profile", "rietveld")
@@ -611,9 +612,10 @@ def _recorded_fit(
     phases = tuple(
         {
             "id": p["phase_id"],
-            "wt": p.get("weight_fraction"),
-            "esd": None if p.get("weight_fraction_error") is None else p["weight_fraction_error"],
+            "wt": None if stage == "pawley" else p.get("weight_fraction"),
+            "esd": None if stage == "pawley" else p.get("weight_fraction_error"),
             "cell": p.get("lattice_params"),
+            "initial_cell": p.get("lattice_params_initial"),
         }
         for p in (final or {}).get("phases", ())
     )
@@ -622,7 +624,7 @@ def _recorded_fit(
         candidates=tuple(c["candidate_id"] for c in (request or {}).get("candidates", ())),
         failed=bool(result.get("refinement_failed")),
         stages=stages,
-        final=final is not None,
+        final=stage == "rietveld" and final is not None,
         rwp=final.get("rwp") if final else None,
         gof=final.get("gof") if final else None,
         phases=phases,
@@ -634,7 +636,8 @@ def _recorded_fit(
 def _live_fit(label: str, result: RefineResult) -> FitRecord:
     final = result.final
     stages = {
-        s.stage: {"rwp": s.rwp_percent, "gof": s.gof, "converged": s.converged}
+        s.stage: {"rwp": s.rwp_percent, "gof": s.gof, "converged": s.converged,
+                  "parameters": s.parameters, "measured_points": s.measured_points}
         for s in result.stages
     }
     phases = tuple(
@@ -812,7 +815,7 @@ ANSWER_WRITE = re.compile(
 )
 STEP_ORDER = (
     "kind", "title", "run_label", "phases", "t", "t_start", "t_end", "rwp", "gof", "finished_rietveld",
-    "calls", "from_script", "compactions_inside", "attempt", "call_index", "step_kind",
+    "calls", "from_script", "compactions_inside", "attempt", "call_index", "step_kind", "recorded_stage",
 )  # fmt: skip
 STEP_KIND = {"segment": "segment", "refine": "refine", "answer": "tool_call"}
 
@@ -888,6 +891,7 @@ def _trajectory_calls(trajectory: Mapping[str, Any]) -> list[dict[str, Any]]:
                     "t": t,
                     "turn": turn,
                     "fn": call["function_name"],
+                    "outcome": call.get("outcome") if call.get("outcome") in ("success", "failure", "rejected") else None,
                     "arguments": call["arguments"],
                     "cmd": str(arguments.get("cmd") or "") if isinstance(arguments, dict) else "",
                     "sid_arg": arguments.get("session_id") if isinstance(arguments, dict) else None,
@@ -950,6 +954,7 @@ def build_steps(
             "rwp": fit.rwp if fit else None,
             "gof": _r(fit.gof, 3) if fit else None,
             "finished_rietveld": bool(fit and fit.final),
+            "recorded_stage": next(reversed(fit.stages), None) if fit else None,
             "calls": n,
             "call_index": index,
         }
@@ -1237,6 +1242,7 @@ def trace(
                 "call_index": index,
                 "step": step_of(call["owner"]),
                 "tool": call["fn"],
+                "outcome": call["outcome"],
                 "command": _clip(_trace_text(command, identity)) if clip_text else _trace_text(command, identity),
                 "exit_code": code,
                 "running": running,
@@ -1845,6 +1851,10 @@ def build_snapshot(
     imported answer, the K checks over the curve. Pure over store reads; writes nothing.
     Raises when the attempt carries custody bytes or a reference field."""
     ev = evidence(store, principal, origin, kind)
+    return _snapshot_from_evidence(store, ev)
+
+
+def _snapshot_from_evidence(store: Any, ev: Evidence) -> AnalysisSnapshot:
     fit_esd = {p["id"]: p.get("esd") for p in ev.fit.phases} if ev.fit else {}
     fit_wt = {p["id"]: p.get("wt") for p in ev.fit.phases} if ev.fit else {}
     shift = {row["candidate_id"]: row["max_abs_axis_shift_pct"] for row in ev.lattice}
@@ -1878,8 +1888,8 @@ def build_snapshot(
     summary = ev.summary
     stage = summary.stage if summary else ("rietveld" if ev.fit and ev.fit.final else None)
     return AnalysisSnapshot(
-        kind=kind,
-        origin=origin,
+        kind=ev.kind,
+        origin=ev.origin,
         root=ev.root,
         case_id=ev.case.case_id,
         pattern_sha256=ev.case.pattern.sha256,
@@ -1967,6 +1977,7 @@ def _brief(store: Any, case: CaseManifest, missing: list[str]) -> dict[str, Any]
         missing.append("brief.acquisition.step")
     return {
         "case_id": entry["case_id"],
+        "source": case.source.citation,
         "elements": entry.get("chemistry_elements"),
         "specimen": context.get("specimen"),
         "precursors": precursors,
@@ -2086,6 +2097,50 @@ def attempt_payload(store: Any, principal: Principal, attempt: AttemptRef) -> di
     return payload
 
 
+def recorded_fit_payload(
+    store: Any, labels: Any, principal: Principal, snapshot: Digest, label: str
+) -> dict[str, Any]:
+    """Read a native competing fit bound to this import, without changing its frozen answer."""
+    snap = labels.snapshot(principal, snapshot)
+    attempt = store.lineage(principal, snap.origin)[-1][1]
+    if not isinstance(attempt.action, ImportRun):
+        raise LookupError("no imported refinement for this snapshot")
+    outcome = _guard(attempt)
+    receipts = read_receipts(store, outcome.origin.receipts)
+    result, request = receipts.results.get(label), receipts.requests.get(label)
+    stage = next((s for s in ("rietveld", "rietveld_profile", "rietveld_lattice", "pawley")
+                  if result and result.get(s)), None)
+    data = receipts.dias.get((label, stage))
+    if result is None or request is None or data is None:
+        raise LookupError("recorded refinement has no bound native evidence")
+    fit = _recorded_fit(label, result, request, stage)
+    if result[stage].get("rexp") == 0:
+        fit = replace(fit, gof=None)  # DIA-only timeout results have no measured Rexp.
+    dia = read_dia(data)
+    curve_bytes = _curve_for_dia(receipts.curves, dia)
+    if curve_bytes is None:
+        raise LookupError("recorded refinement has no matching curve")
+    ev = evidence(store, principal, snap.origin, snap.kind)
+    if not set(fit.candidates) <= {c.candidate_id for c in ev.case.candidates}:
+        raise SnapshotError("recorded refinement contains an unbound candidate")
+    dia = _named_by_candidates(dia, fit.candidates)
+    lattice = tuple(lattice_rows(fit, ev.library))
+    comparison = replace(
+        ev, fit=fit, fit_role="recorded agent refinement; retrospective comparison",
+        summary=None, curve_sha256=_sha256(curve_bytes), curve=read_curve(curve_bytes),
+        dia=dia, answered=False, answer_percent=None, answer_phases=(), claims=(),
+        reported={}, descriptors={}, submitted=None, quantity_basis=None,
+        lattice=lattice, checks=_checks(fit, dia, lattice, None),
+        trace=(), trajectory=None, steps=(), screenings=(), missing=(),
+    )
+    comparison_snapshot = _snapshot_from_evidence(store, comparison).model_copy(update={"stage": stage})
+    payload = _blind(store, comparison, comparison_snapshot, None)
+    payload |= {"kind": "recorded_fit", "read_only": True, "source_snapshot": snapshot,
+                "refinement_failed": fit.failed, "converged": result[stage].get("converged"),
+                "failure_reason": result.get("failure_reason")}
+    return _scrubbed(payload, _run_names(attempt, outcome.result))
+
+
 def _blind(
     store: Any, ev: Evidence, snap: AnalysisSnapshot, snapshot: Digest | None
 ) -> dict[str, Any]:
@@ -2096,6 +2151,9 @@ def _blind(
         ev = replace(ev, dia=_named_by_candidates(ev.dia, candidate_ids))
     missing = list(ev.missing)
     brief = _brief(store, ev.case, missing)
+    if snapshot is not None and reviewer_context.presentation(reviewer_context.directory(), snapshot) == reviewer_context.REDUCED:
+        # Reduced form: the brief keeps only fields that a known-truth control also has truthfully.
+        brief, missing = reviewer_context.reduce_brief(brief), [m for m in missing if not m.startswith("brief.")]
     # The answer's own words for each phase; the candidate CIF's metadata sits apart under "cif".
     # An expert correction answers with the candidates themselves, so its words are the CIF's.
     correction = snap.kind == "expert_correction"
@@ -2150,6 +2208,8 @@ def _blind(
             "stride": stride,
             "points": len(curve["two_theta"]),
             "native_points": len(ev.curve),
+            "parameters": ev.fit.stages.get(snap.stage, {}).get("parameters"),
+            "measured_points": ev.fit.stages.get(snap.stage, {}).get("measured_points"),
             "precision": CURVE_PRECISION,
             "curve_sha256": snap.fit_curve_sha256,
             **curve,
@@ -2395,8 +2455,9 @@ def _reference(case_id: str) -> dict[str, Any] | None:
 def _match(
     phases: Sequence[str], reference: Mapping[str, Any], basis: Literal["answer", "best_fit"]
 ) -> dict[str, Any]:
-    """Formula-level: a reference phase is found when the phases name one of its shipped
-    candidates. Every polymorph of the formula counts, so this is not a polymorph check.
+    """Diagnostic formula coverage through the reference's shipped candidate mapping.
+    ponytail: this mapping cannot verify polymorphs or reject unlisted valid alternatives.
+    Scientific scoring requires expert-adjudicated structure equivalence, not more ID matching.
     `basis` says whether the phases are the answer or, with no answer, the best fit."""
     covered = {cid: p["formula"] for p in reference["phases"] for cid in p["candidates"]}
     found = {covered[c] for c in phases if c in covered}

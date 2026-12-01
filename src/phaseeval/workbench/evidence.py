@@ -369,6 +369,11 @@ def _structure(recorded: ExecutionRecord, live: ExecutionRecord, bounds: ReplayB
         for x, y in zip(a.phases, b.phases, strict=True):
             found.exact(f"phases.{x.candidate_id}.cif_sha256", x.cif_sha256, y.cif_sha256)
     for field in type(a.recipe).model_fields:
+        if field == "controls":
+            # Absent controls means the historical preset, not missing provenance.
+            if a.recipe.controls != b.recipe.controls:
+                found.mismatches.append("recipe.controls: explicit settings differ")
+            continue
         found.exact(f"recipe.{field}", getattr(a.recipe, field), getattr(b.recipe, field))
     found.exact("parser_revision", a.parser_revision, b.parser_revision)
     found.exact("backend.version", a.backend.version, b.backend.version)

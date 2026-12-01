@@ -158,6 +158,14 @@ def test_published_schemas_match_their_types() -> None:
         assert not list(Draft202012Validator(schema).iter_errors(json.loads(example.read_text()))), example
 
 
+def test_owner_case_review_export_schema_matches_its_type() -> None:
+    from phaseeval.workbench.case_review import CaseReviewExport
+
+    schema = CaseReviewExport.model_json_schema()
+    schema['$id'] = 'schemas/case-review-export-row.v1.json'
+    assert json.loads((WORKTREE / schema['$id']).read_text()) == schema
+
+
 def test_every_exported_episode_validates_against_the_schema_and_replays_from_the_record(tree: Tree, tmp_path: Path) -> None:
     bundle = export_episodes(tree.world.store, [tree.world.root], INPUTS)
     write_bundle(bundle, tmp_path / "a")
@@ -627,3 +635,23 @@ def test_a_real_import_builds_a_valid_dataset_through_the_real_snapshot_and_blin
     assert "fit_statistics" in submitted and "fit_artifacts" not in submitted
     assert [e.judged for e in datasets["public"].manifest.snapshot_index] == [True]
     assert len(datasets["public"].episodes) == 1  # u6-dev006-qwen-006 is an origin-Q6 release job
+
+
+def test_c5_diagnostics_never_enter_training_exports_even_with_training_consent(labeled: Labeled, tmp_path: Path):
+    from phaseeval.workbench import c5
+
+    first = labeled.build()
+    digest = next(exports.digest_of(s) for s in first.snapshots if s.origin == labeled.tree.answered)
+    labeled.label_both_kinds(digest)
+    labeled.labels.record_permission(RATER, PERMIT.model_copy(update={'training': True}))
+    info = c5.view(labeled.labels, RATER, digest)
+    c5.save(labeled.labels, RATER, digest, c5.ReviewRequest(
+        submission_id='synthetic-c5', input_sha256=info['input_sha256'],
+        assessment=c5.Assessment(rival='SYNTHETIC-C5-MUST-NOT-TRAIN', verdict='cannot_assess', note='No recorded evidence.')))
+    dataset = build_dataset(labeled.store, labeled.labels, OWNER, [labeled.tree.world.root], INPUTS,
+                            'training', labeled.pseudonyms, build_snapshot=fixture_snapshot, review_payload=fixture_review)
+    destination = tmp_path / 'training-with-c5'
+    write_dataset(dataset, destination)
+    assert 'SYNTHETIC-C5-MUST-NOT-TRAIN' not in dataset.model_dump_json()
+    assert not list(destination.glob('*c5*'))
+    assert all('SYNTHETIC-C5-MUST-NOT-TRAIN' not in p.read_text() for p in destination.glob('*.jsonl'))

@@ -104,7 +104,9 @@ def summary_lines(output_dir: Path, payload: dict, selected: list[dict], cifs: l
             if pawley:
                 weight = "no weight fraction (Pawley)"
             else:
-                error = esd.get(phase["name"])
+                error = phase.get("weight_fraction_error")
+                if error is None:
+                    error = esd.get(phase["name"])  # Legacy payloads did not preserve the native GOAL error.
                 weight = f"{number(phase.get('weight_fraction'))}" + (f" +- {error:.2f}" if error is not None else "") + " wt%"
             initial = phase.get("lattice_params_initial") or header["cell"]
             lines.append(f"  {phase['phase_id']} {reduced_formula(row.get('formula_sum', ''))} {sg}: {weight}; "
@@ -123,7 +125,7 @@ def summary_lines(output_dir: Path, payload: dict, selected: list[dict], cifs: l
     return lines
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", type=Path, default=Path("/workspace/input"))
     parser.add_argument("--output-dir", type=Path, default=Path("/workspace/output"))
@@ -197,9 +199,15 @@ def main() -> None:
     payload["elapsed_seconds"] = time.monotonic() - start
     payload["curve_files"] = curve_files
     payload["stage_degradation"] = json_value(evidence.to_dict())
+    payload["weight_fraction_error_basis"] = "Formal BGMN .lst Q GOAL esd, in percentage points. Not total measurement uncertainty; systematic errors are not quantified."
     (output_dir / "result.json").write_text(json.dumps(payload, indent=2, allow_nan=False) + "\n")
     print("\n".join(summary_lines(output_dir, payload, selected, cifs, evidence)))
+    final = payload.get('pawley' if args.pawley_only else 'rietveld')
+    if payload['refinement_failed'] or not final or not final.get('converged'):
+        print('Refinement failed: requested final stage did not converge. Saved partial artifacts remain available.')
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

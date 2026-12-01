@@ -1,0 +1,499 @@
+{
+  "$defs": {
+    "AIReview": {
+      "additionalProperties": false,
+      "description": "Server records of AI grade exposure when a person saves a decision.",
+      "properties": {
+        "owner_saw_ai_grade": {
+          "title": "Owner Saw Ai Grade",
+          "type": "boolean"
+        },
+        "agent_label_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Agent Label Id"
+        },
+        "agent_label_existed": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Agent Label Existed"
+        },
+        "group": {
+          "enum": [
+            "blind",
+            "checked"
+          ],
+          "title": "Group",
+          "type": "string"
+        },
+        "after_ai_reveal": {
+          "title": "After Ai Reveal",
+          "type": "boolean"
+        },
+        "blind_peer_ai_seen": {
+          "default": false,
+          "title": "Blind Peer Ai Seen",
+          "type": "boolean"
+        },
+        "action": {
+          "enum": [
+            "independent",
+            "confirm",
+            "correct"
+          ],
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner_saw_ai_grade",
+        "agent_label_id",
+        "agent_label_existed",
+        "group",
+        "after_ai_reveal",
+        "action"
+      ],
+      "title": "AIReview",
+      "type": "object"
+    },
+    "AgentGrade": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "agent-grade.v1",
+          "default": "agent-grade.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "snapshot": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Snapshot",
+          "type": "string"
+        },
+        "rater": {
+          "$ref": "#/$defs/AgentRater"
+        },
+        "rubric_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Rubric Version",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "created_at_utc": {
+          "format": "date-time",
+          "title": "Created At Utc",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "cannot_assess"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "judgments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Judgment"
+          },
+          "title": "Judgments",
+          "type": "array"
+        },
+        "source_signoff_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Signoff Sha256"
+        }
+      },
+      "required": [
+        "snapshot",
+        "rater",
+        "rubric_version",
+        "run_id",
+        "created_at_utc",
+        "verdict",
+        "reason"
+      ],
+      "title": "AgentGrade",
+      "type": "object"
+    },
+    "AgentRater": {
+      "additionalProperties": false,
+      "properties": {
+        "principal_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Principal Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "agent",
+          "default": "agent",
+          "title": "Kind",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "principal_id",
+        "model"
+      ],
+      "title": "AgentRater",
+      "type": "object"
+    },
+    "JudgeIdentity": {
+      "additionalProperties": false,
+      "description": "Present only on model_judge records: which model answered under which frozen prompt.\nEach judge label comes from a fresh tool-less invocation whose whole input is the frozen\nprompt plus one snapshot; `input_sha256` is the sha256 of that exact input payload, and the\njudge script refuses a payload carrying any custody field (PI security directive).",
+      "properties": {
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Prompt Sha256",
+          "type": "string"
+        },
+        "input_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Input Sha256",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "judge_is_actor_model": {
+          "title": "Judge Is Actor Model",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "model",
+        "prompt_sha256",
+        "input_sha256",
+        "run_id",
+        "judge_is_actor_model"
+      ],
+      "title": "JudgeIdentity",
+      "type": "object"
+    },
+    "Judgment": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Criterion",
+          "type": "string"
+        },
+        "target": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "cannot_assess"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "phase_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phase Id"
+        }
+      },
+      "required": [
+        "criterion",
+        "target",
+        "verdict",
+        "reason"
+      ],
+      "title": "Judgment",
+      "type": "object"
+    },
+    "Rater": {
+      "additionalProperties": false,
+      "description": "Stamped by the LabelStore from the authenticated principal, never from the request: the\nkind derives from the principal type and roles (rater_kind_for). No request type has a\nrater or rater_kind field, and extra=\"forbid\" rejects a body that supplies one.",
+      "properties": {
+        "principal_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Principal Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "expert",
+            "owner",
+            "model_judge"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "judge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JudgeIdentity"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "principal_id",
+        "kind"
+      ],
+      "title": "Rater",
+      "type": "object"
+    },
+    "ReviewTiming": {
+      "additionalProperties": false,
+      "description": "The browser's cumulative activity estimate for one review session of one snapshot (or\nGIWAXS packet), copied onto each expert record saved during it. Cumulative within review_id,\nnever a per-record duration, so a summary takes one value per review_id and principal and\nnever sums the copies. Client-reported, not verified labor; the record's own created_at_utc\nstays the server's time. Active time counts only while the loaded review is visible and\nfocused and the last pointer, key, scroll or focus event is under idle_timeout_seconds old.",
+      "properties": {
+        "schema_version": {
+          "const": "review-timing.v1",
+          "default": "review-timing.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "review_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Review Id",
+          "type": "string"
+        },
+        "snapshot": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Snapshot",
+          "type": "string"
+        },
+        "started_at_utc": {
+          "format": "date-time",
+          "title": "Started At Utc",
+          "type": "string"
+        },
+        "ended_at_utc": {
+          "format": "date-time",
+          "title": "Ended At Utc",
+          "type": "string"
+        },
+        "active_seconds": {
+          "minimum": 0,
+          "title": "Active Seconds",
+          "type": "number"
+        },
+        "method": {
+          "const": "foreground-idle-v1",
+          "default": "foreground-idle-v1",
+          "title": "Method",
+          "type": "string"
+        },
+        "idle_timeout_seconds": {
+          "const": 120,
+          "default": 120,
+          "title": "Idle Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "review_id",
+        "snapshot",
+        "started_at_utc",
+        "ended_at_utc",
+        "active_seconds"
+      ],
+      "title": "ReviewTiming",
+      "type": "object"
+    },
+    "SignOff": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "default": "signoff.v1",
+          "enum": [
+            "signoff.v1",
+            "signoff.v2"
+          ],
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "snapshot": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Snapshot",
+          "type": "string"
+        },
+        "root": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Root",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "would_sign",
+            "would_not_sign",
+            "unresolved"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "comment": {
+          "default": "",
+          "maxLength": 8000,
+          "title": "Comment",
+          "type": "string"
+        },
+        "rater": {
+          "$ref": "#/$defs/Rater"
+        },
+        "exposure": {
+          "enum": [
+            "blind",
+            "revealed"
+          ],
+          "title": "Exposure",
+          "type": "string"
+        },
+        "created_at_utc": {
+          "format": "date-time",
+          "title": "Created At Utc",
+          "type": "string"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewTiming"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ai_review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AIReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "snapshot",
+        "root",
+        "verdict",
+        "rater",
+        "exposure",
+        "created_at_utc"
+      ],
+      "title": "SignOff",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "agent-expert-calibration.v1",
+      "default": "agent-expert-calibration.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "snapshot": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Snapshot",
+      "type": "string"
+    },
+    "group": {
+      "enum": [
+        "blind",
+        "checked"
+      ],
+      "title": "Group",
+      "type": "string"
+    },
+    "agent_labels": {
+      "items": {
+        "$ref": "#/$defs/AgentGrade"
+      },
+      "title": "Agent Labels",
+      "type": "array"
+    },
+    "expert_labels": {
+      "items": {
+        "$ref": "#/$defs/SignOff"
+      },
+      "title": "Expert Labels",
+      "type": "array"
+    }
+  },
+  "required": [
+    "snapshot",
+    "group",
+    "agent_labels",
+    "expert_labels"
+  ],
+  "title": "CalibrationRow",
+  "type": "object",
+  "$id": "schemas/agent-expert-calibration.v1.json"
+}

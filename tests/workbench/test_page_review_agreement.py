@@ -19,7 +19,7 @@ RENDER = """
 const fs = require("node:fs"), vm = require("node:vm");
 const src = fs.readFileSync(process.argv[2], "utf8");
 const ctx = vm.createContext({ console });
-vm.runInContext(src.slice(0, src.indexOf('\\n$("auth").addEventListener')), ctx);  // no DOM, no boot
+vm.runInContext(src.slice(0, src.indexOf('\\n// ---- page wiring')), ctx);  // no DOM, no boot
 ctx.e = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const out = vm.runInContext(`(() => {
   S.ep = e; const V = view();

@@ -1001,6 +1001,17 @@
           "title": "Schema Version",
           "type": "string"
         },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewTiming"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "tool": {
           "$ref": "#/$defs/ToolIdentity"
         }
@@ -2897,6 +2908,17 @@
           "minLength": 1,
           "title": "Text",
           "type": "string"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewTiming"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -2937,6 +2959,56 @@
         "version"
       ],
       "title": "PackageVersion",
+      "type": "object"
+    },
+    "ParameterSetting": {
+      "additionalProperties": false,
+      "description": "A native BGMN parameter, never an executable BGMN expression.",
+      "properties": {
+        "lower": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lower"
+        },
+        "refine": {
+          "default": false,
+          "title": "Refine",
+          "type": "boolean"
+        },
+        "upper": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Upper"
+        },
+        "value": {
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "ParameterSetting",
       "type": "object"
     },
     "Permitted": {
@@ -3047,6 +3119,80 @@
         "cif_sha256"
       ],
       "title": "PhaseInput",
+      "type": "object"
+    },
+    "PhaseRefinementControls": {
+      "additionalProperties": false,
+      "properties": {
+        "b1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParameterSetting"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "k1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParameterSetting"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "k2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParameterSetting"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lattice_range": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 0.1,
+              "type": "number"
+            },
+            {
+              "const": "fixed",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lattice Range"
+        },
+        "preferred_orientation": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "SPHAR4"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Preferred Orientation"
+        }
+      },
+      "title": "PhaseRefinementControls",
       "type": "object"
     },
     "Precursor": {
@@ -3175,6 +3321,17 @@
           "pattern": "^[0-9a-f]{64}$",
           "title": "Rejected",
           "type": "string"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewTiming"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -3693,6 +3850,17 @@
       "additionalProperties": false,
       "description": "BGMN on the current hypothesis's phase set, synchronously, in an isolated directory\n(KTD3). There is no phase argument: the phase set comes only from phase edits.",
       "properties": {
+        "controls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefinementControls"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "recipe": {
           "default": "staged_rietveld",
           "enum": [
@@ -3761,6 +3929,85 @@
         "failure_reason"
       ],
       "title": "RefineResult",
+      "type": "object"
+    },
+    "RefinementControls": {
+      "additionalProperties": false,
+      "properties": {
+        "background_order": {
+          "anyOf": [
+            {
+              "maximum": 30,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Background Order"
+        },
+        "eps1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParameterSetting"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "eps2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ParameterSetting"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fit_range": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 180,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 180,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fit Range"
+        },
+        "phases": {
+          "maxProperties": 5,
+          "patternProperties": {
+            "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$": {
+              "$ref": "#/$defs/PhaseRefinementControls"
+            }
+          },
+          "title": "Phases",
+          "type": "object"
+        }
+      },
+      "title": "RefinementControls",
       "type": "object"
     },
     "Refused": {
@@ -4181,6 +4428,17 @@
           ],
           "title": "Bgmn Wavelength"
         },
+        "controls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RefinementControls"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "geq_sha256": {
           "pattern": "^[0-9a-f]{64}$",
           "title": "Geq Sha256",
@@ -4240,6 +4498,64 @@
         "observation"
       ],
       "title": "Restricted",
+      "type": "object"
+    },
+    "ReviewTiming": {
+      "additionalProperties": false,
+      "description": "The browser's cumulative activity estimate for one review session of one snapshot (or\nGIWAXS packet), copied onto each expert record saved during it. Cumulative within review_id,\nnever a per-record duration, so a summary takes one value per review_id and principal and\nnever sums the copies. Client-reported, not verified labor; the record's own created_at_utc\nstays the server's time. Active time counts only while the loaded review is visible and\nfocused and the last pointer, key, scroll or focus event is under idle_timeout_seconds old.",
+      "properties": {
+        "active_seconds": {
+          "minimum": 0,
+          "title": "Active Seconds",
+          "type": "number"
+        },
+        "ended_at_utc": {
+          "format": "date-time",
+          "title": "Ended At Utc",
+          "type": "string"
+        },
+        "idle_timeout_seconds": {
+          "const": 120,
+          "default": 120,
+          "title": "Idle Timeout Seconds",
+          "type": "integer"
+        },
+        "method": {
+          "const": "foreground-idle-v1",
+          "default": "foreground-idle-v1",
+          "title": "Method",
+          "type": "string"
+        },
+        "review_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Review Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "review-timing.v1",
+          "default": "review-timing.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "snapshot": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Snapshot",
+          "type": "string"
+        },
+        "started_at_utc": {
+          "format": "date-time",
+          "title": "Started At Utc",
+          "type": "string"
+        }
+      },
+      "required": [
+        "review_id",
+        "snapshot",
+        "started_at_utc",
+        "ended_at_utc",
+        "active_seconds"
+      ],
+      "title": "ReviewTiming",
       "type": "object"
     },
     "RightUnknown": {
@@ -4369,12 +4685,20 @@
           "$ref": "#/$defs/BudgetUse"
         },
         "environment": {
-          "enum": [
-            "harbor_container",
-            "host_development"
+          "anyOf": [
+            {
+              "enum": [
+                "harbor_container",
+                "host_development"
+              ],
+              "type": "string"
+            },
+            {
+              "const": "unknown",
+              "type": "string"
+            }
           ],
-          "title": "Environment",
-          "type": "string"
+          "title": "Environment"
         },
         "every_completion_verified": {
           "title": "Every Completion Verified",

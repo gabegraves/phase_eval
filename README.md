@@ -13,13 +13,21 @@ by Gabe Graves @ Detrix.ai
 
 PhaseEval lets a diffraction expert check the phase identifications that an AI agent makes from powder X-ray diffraction (XRD) patterns, and turns those checks into records that later models are graded against. It runs on your own computer and opens in your browser.
 
-Open PhaseEval with its launcher to sign in. Review links then work in new tabs in that browser for twelve hours, or until the server restarts. Review restoration uses an HttpOnly cookie; admin access stays in the original tab. If a review link asks for a token, launch PhaseEval again. Use this local launcher on a trusted computer, since browser cookies do not isolate services on different loopback ports.
+Open PhaseEval with its launcher. Sign-in carries across tabs and server restarts for 24 hours, until you choose **Sign out**. Owner pages and blind review retain their separate permissions. Use this local launcher on a trusted computer.
+
+**GIXRD workflow.** Run `./phaseeval.sh --open gixrd`, or open `/gixrd` in any signed-in tab. The expert imports a measured 1D grazing-incidence profile, changes the peak region, background and peak-detection settings, reruns, compares attempts against candidate film and substrate reflection positions, and saves judgments with reasons. The primary demonstration is a public measured scan (Jäker et al. 2022, Zenodo 6560384, CC-BY-4.0) that `python -m phaseeval.gixrd_public` installs from the published archive with pinned hashes. **Open the synthetic example** installs a generated profile, labeled as such, for software checks. Agents call the same analysis route. Supported input, scope and the API are in [docs/gixrd.md](docs/gixrd.md). A judgment grants no evaluation or training use.
+
+**GIWAXS review.** The owner navigation opens `/workbench?kind=giwaxs` with the same sign-in. Detector evidence, native reductions, correction branches, exact replay, trajectory feedback and review timing use the existing GIWAXS engine and store. For an engine on the rig, configure both launcher paths `giwaxs_socket` and `giwaxs_owner_file`. The operator maintains the private SSH socket forward. The protected owner file maps the same owner identity to its existing upstream credential, which stays on the server. An unavailable connection stops the request. Browser reviewers never paste a bearer token. This single-owner development connection does not authorize evaluation or training.
+
+**Data review.** Open `/data-review` in any signed-in tab. Installed frozen packets link to the existing pattern, fit and trajectory reviews and display their audit findings and source files. The owner can save feedback, request changes, or approve the packet's stated use. Version 1 packets cover evaluation only. Version 2 packets can bind an exact F8 SFT selection, every included episode's scientific snapshot, and permitted expert feedback. These decisions do not create scientific labels or start a job. A new packet requires a new decision. The current page supports PXRD snapshot packets; GIWAXS data admission and RL selections are not wired into it yet.
+
+Training packets can show live tracker data for an operator-registered run. Existing runs remain read-only unless the operator explicitly registers a control script. The data-review header opens the native MLflow and local Langfuse interfaces through the owner's PhaseEval session. Langfuse reuses its existing local account without a password prompt. These views require private SSH socket connections and reject blind reviewers. A signed SFT receipt expires after five minutes and is separate from launch authorization. Active-producer adoption remains open.
 
 PhaseEval reviews the output of AgentXRD, our XRD analysis agent. This repository holds:
 
 - PhaseEval itself: the review workbench, triage, the scorecard and qualification cases.
 - The BGMN refinement code that refits use.
-- `harness/`: AgentXRD's four analysis tools, `harness/agent/run_agent.py` (runs any OpenAI-compatible model with those tools on a case in one command), and a DEV006 example with open COD structures.
+- `harness/`: AgentXRD's six functions (`read_evidence`, `case_brief`, `candidates`, `screen`, `refine`, `write_analysis`), an OpenAI-compatible runner, and a DEV006 example with open COD structures. The runner permits bounded inspection of native scan/fit rows and recorded context; candidate search remains limited to the supplied library.
 - Import and export commands that bring your own runs into PhaseEval (`python -m phaseeval.workbench.cli`).
 - `scripts/submit_run.py`, which submits an export to the public dataset [kineticdrive/phaseeval-runs](https://huggingface.co/datasets/kineticdrive/phaseeval-runs) as a pull request for review.
 - Six AgentXRD runs by Qwen3.6-27B to review.
@@ -75,9 +83,13 @@ The brief shows how one run failed: the case and model, each workflow step's out
 
 A human expert or another agent can read the brief (or its `--json`) and change the harness or retrain the model. The same cases can then grade the change. Example: `docs/examples/failure-brief/`.
 
-## Coming very soon: RL training on Prime Intellect
+## Scientific environment and RL readiness
 
-Next is one-click setup of PhaseEval as a Prime Intellect environment, with RL training runs directly on the platform, so the cases that grade your agent can also train it. Where it stands today, measured on 2026-10-22: a wrapper for Prime Intellect's `verifiers` library passes its tests on synthetic cases in our private repository (30 of 30, and 65 of 65 for its port to `verifiers` 0.4). It depends on private AgentXRD modules, so it is not public yet, and no model has been trained with it. The public part is in [`rl/`](rl/): a replay scorer over the six public episodes and the step-by-step plan.
+The public runner now records frozen input identities, bounded tool observations, episode endings and incomplete costs. The [fixed-attempt profiler](rl/README.md) preserves failed and missing trials and keeps withheld scientific rewards unknown.
+
+The [GIWAXS development environment](harness/giwaxs/README.md) extends that runner to detector images, reciprocal maps and declared profile extraction, and exports an inspectable owner method packet. Scientific rewards, expert qualification and live-model usability remain unestablished.
+
+Private Verifiers training environments (targeting prime-rl first, with Miles as fallback) live outside this public repository. Expert outcome labels, reward qualification, independent evaluation cases and an actual scientific optimizer update remain prerequisites; no one-click training release is promised. Historical private Verifiers wrappers and the public replay scorer are documented in [`rl/`](rl/).
 
 ## What AgentXRD does
 
@@ -94,6 +106,11 @@ A low fit statistic does not prove that the phase list is right. Someone who kno
 - **Scorecard.** The scorecard shows every agent run step by step: phase search, phase selection, refinement setup and convergence, quantification, and final answer. Each step reads pass, fail or unknown, and names the source that decided it: a deterministic check, a published reference answer, a model judge or an expert label. This repository ships no reference answers and no labels. On the bundled data only the refinement step is decided, by its check, and the other steps read unknown.
 - **Qualification.** Eligible expert judgments become qualification cases, and a model's answers are graded against them with accepted and rejected rates kept apart. Qualification needs expert labels. The bundled demo has none, so this repository shows qualification only in its code.
 - **Export.** Episodes, answer snapshots, labels and step feedback export as versioned JSON lines with JSON Schemas in `schemas/` and a validator in `scripts/workbench/validate_eval_dataset.py`.
+- **Review timing.** Expert records carry `review_id`, `started_at_utc`, `ended_at_utc` and cumulative `active_seconds`. The browser counts while the loaded review is visible and focused, stopping after 120 seconds without input. It checkpoints about every 15 seconds, on leaving the review and with each save. The header shows counting/paused and saved/unsaved status. Enable review storage in **Participation choices** to save PXRD timing. Time accumulated while storage is refused is discarded. GIWAXS owner timing stays in the owner's review download.
+
+Timing measures browser activity, including unfinished reviews. It excludes work outside the browser and is not verified labor. Historical records have unknown timing. For totals, use one row per reviewer and `review_id` in `review_sessions.jsonl`; do not sum the cumulative copies attached to judgments and corrections. The scorecard's existing expert wall time remains a separate first-to-last-record estimate.
+
+Dataset exports apply the reviewer's current data-use permissions. A timed episode without permission for the requested use is excluded whole, preserving its record identities. The low-level `python -m phaseeval.workbench.exports` output is a private replay archive, includes stored timing and has no declared downstream use.
 
 ## Install and run
 
@@ -106,7 +123,7 @@ To run PhaseEval by double-click:
    - macOS: `PhaseEval.command`. If macOS blocks it, right-click it, choose **Open**, then confirm.
    - Linux: `phaseeval.sh`. To add PhaseEval to the app menu, run `./phaseeval.sh --install-desktop` once.
    - Windows: `PhaseEval.bat`.
-3. Wait for your browser to open on the PhaseEval scorecard. You are signed in already. The **Review page** link opens the review queue.
+3. Wait for your browser to open on the PhaseEval review queue. You are signed in already. The **Scorecard** link opens the aggregate results.
 
 To install and run from a terminal in one line:
 
@@ -116,7 +133,7 @@ git clone https://github.com/gabegraves/phase_eval.git && cd phase_eval && ./pha
 
 A terminal window stays open while PhaseEval runs. To stop PhaseEval, close that window or press Ctrl+C in it. Double-clicking the launcher again while PhaseEval runs opens a new browser tab on the running server.
 
-The launcher serves on `127.0.0.1` only, from the first free port from 18800. It creates fresh sign-in tokens on every start, keeps them in its state folder with owner-only permissions, and deletes them on stop. The browser receives them through a one-time code that expires after 120 seconds. To change the port, the data or the BGMN location, edit `launcher/phaseeval.toml`. Each setting is explained in that file.
+The launcher serves on `127.0.0.1` only, from the first free port from 18800. It creates fresh sign-in tokens on every start, keeps them in its state folder with owner-only permissions, and deletes them on stop. A one-time code, valid for 120 seconds, signs the browser in with an HttpOnly session cookie. Bearer tokens stay on the server. The local launcher does not implement production email/password accounts. To change the port, the data or the BGMN location, edit `launcher/phaseeval.toml`. Each setting is explained in that file.
 
 ### BGMN
 
@@ -184,6 +201,7 @@ We do not claim:
 - any agreement between a model judge and experts, or any calibrated judge performance;
 - held-out accuracy, routing recall or a qualification pass rate;
 - scientific validation of any analysis;
+- that review timing is verified working time, or that it shows time saved: it is the browser's own activity estimate;
 - that blindness is proven over the whole server. Property-based regression tests check that no reference answer or other rater's label reaches a blind rater's view on the routes they cover.
 
 ## Data

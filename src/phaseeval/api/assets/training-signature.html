@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training approval · PhaseEval</title>
+<script>try{const t=localStorage.getItem("phaseeval.theme");document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
+<link rel="stylesheet" href="/workbench/assets/workbench.css">
+<style>
+.manifest {max-width:1200px;margin:auto} .manifest h1 {font-size:25px;margin:20px 0 8px} .manifest p {line-height:1.6}
+.manifest .body {padding:16px} .manifest .panel {margin:16px 0} .manifest .scroll {overflow-x:auto}
+.manifest table {width:100%;border-collapse:collapse;min-width:650px} .manifest th,.manifest td {padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.manifest th {font-size:12px} .manifest td.num,.manifest th.num {text-align:right}
+.manifest .hold {padding:12px 16px;background:var(--hold-soft);border-left:3px solid var(--hold);margin:16px 0}
+.manifest .stamp {font-size:12px;overflow-wrap:anywhere;color:var(--ink-3)} .manifest .ids {display:block;margin-top:4px;font-size:12px;color:var(--ink-3)}
+.manifest .pass {color:var(--pass);font-weight:600} .manifest .fail {color:var(--no);font-weight:600}
+.manifest .error {color:var(--no)} .manifest .saved {color:var(--pass)} .manifest .session {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.manifest fieldset.use {border:1px solid var(--line);border-radius:8px;margin:12px 0;padding:12px 16px} .manifest fieldset.use legend {font-weight:600;padding:0 6px}
+.manifest .choice {display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px} .manifest .choice label {display:flex;gap:8px;align-items:center;min-height:40px}
+.manifest textarea {width:100%;box-sizing:border-box;min-height:70px;padding:10px;font:inherit}
+.manifest .check {display:flex;gap:10px;align-items:flex-start;line-height:1.5;margin:15px 0} .manifest .check input {margin-top:4px}
+.manifest ul.questions {padding-left:20px} .manifest ul.questions li {margin:8px 0;line-height:1.5}
+.manifest dl.kv {display:grid;grid-template-columns:200px minmax(0,1fr);gap:6px 18px;margin:0} .manifest dl.kv dd {margin:0;overflow-wrap:anywhere}
+.manifest .actions {display:flex;gap:10px;flex-wrap:wrap;margin:14px 0} .manifest select {max-width:100%} .manifest [hidden] {display:none}
+@media(max-width:650px){.manifest th,.manifest td{padding:8px}.manifest dl.kv{grid-template-columns:1fr;gap:0}.manifest dl.kv dd{margin-bottom:8px}}
+</style>
+</head>
+<body><div class="wrap manifest">
+<header class="topbar"><span class="logo"><img class="logo-mark" src="/workbench/assets/phaseeval-mark.svg" alt="" width="50" height="22">PhaseEval</span><nav class="owner-links" aria-label="Other workflows"><a class="qbtn" href="/data-review">Data review</a><a class="qbtn" href="/data-review/case-manifest">Case manifest sign-off</a><a class="qbtn" href="/workbench">PXRD review</a><a class="qbtn" href="/scorecard">Scorecard</a></nav><span class="session" id="session"></span></header>
+<p id="status" role="status" aria-live="polite"></p>
+<main id="content"></main>
+</div>
+<script src="/workbench/assets/user-session.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), session=window.PhaseEvalSession;
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tally=o=>Object.entries(o||{}).map(([k,v])=>`${esc(k)}: ${v}`).join('<br>');
+let current=null,busy=false;
+async function api(path,body){
+ const r=await session.fetch('/api/attempts/training-signature'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(typeof e.detail==='string'?e.detail:Array.isArray(e.detail)?e.detail.map(d=>String(d.msg||'')).join(' '):'Request refused ('+r.status+').');}
+ return r.json();
+}
+function message(text,error=false){$('status').textContent=text;$('status').className=error?'error':'saved';}
+function partsHtml(){
+ const s=current.summary;
+ const parts=['holdout','development','training'].map(p=>`<tr><td>${p}</td><td class="num">${s.counts[p].rows}</td><td class="num">${s.counts[p].chemical_systems}</td><td>${tally(s.counts[p].license)}</td></tr>`).join('');
+ const checks=s.checks.map(c=>`<li class="${c.status==='PASS'?'pass':'fail'}">${esc(c.title)}: ${c.status}</li>`).join('');
+ return `<section class="panel"><h3>Split of this manifest</h3><div class="body">
+ <div class="scroll"><table><thead><tr><th>Part</th><th class="num">Rows</th><th class="num">Chemical systems</th><th>License</th></tr></thead><tbody>${parts}</tbody></table></div>
+ <p><b>Training row sources</b><br>${tally(current.sources.source)}</p><p><b>Training row licenses</b><br>${tally(current.sources.license)}</p>
+ <p><b>Rule checks</b></p><ul>${checks}</ul></div></section>`;
+}
+function rewardHtml(c){
+ const d=current.decision, mine=d&&d.reward_config_sha256===c.reward_config_sha256;
+ const state=mine?`${d.decision==='approved'?'Approved':'Rejected'} by ${esc(d.reviewer.principal_id)} at ${esc(d.decided_at_utc)}. ${d.sft_rows?` The record binds the supervised seed (${d.sft_rows.row_count} rows).`:''} You can change the decision.`:'No decision is saved for this reward version.';
+ return `<section class="panel"><h3>Approve training on this manifest with reward version ${esc(c.reward_table_version)}</h3><div class="body">
+ <div class="hold"><b>${state}</b></div>
+ <dl class="kv"><dt>Grader version</dt><dd>${esc(c.grader_version)}</dd><dt>Reward table version</dt><dd>${esc(c.reward_table_version)}</dd><dt>Abstention value</dt><dd>${esc(c.abstain_reward)}</dd><dt>Reward per grade</dt><dd>${Object.entries(c.class_rewards||{}).map(([k,v])=>`${esc(k)}: ${v===null?'no reward (the attempt leaves its group)':v}`).join('<br>')}</dd><dt>Configuration SHA-256</dt><dd class="mono">${esc(c.reward_config_sha256)}</dd></dl>
+ <details><summary>Other fields of the configuration</summary><pre>${esc(JSON.stringify(c.notes,null,1))}</pre></details>
+ <div class="actions"><button class="btn" data-decision="approved" data-reward="${esc(c.reward_config_sha256)}" type="button">Approve D3 and this reward version</button><button class="btn" data-decision="rejected" data-reward="${esc(c.reward_config_sha256)}" type="button">Reject</button></div>
+ </div></section>`;
+}
+const KINDS=['regular','twin','AB1','AB2','AB3','AB4'];
+function kindTable(counts){
+ const parts=Object.keys(counts.by_partition);
+ const head=`<tr><th>Partition</th>${KINDS.map(k=>`<th class="num">${k}</th>`).join('')}<th class="num">All</th></tr>`;
+ const rows=parts.map(p=>`<tr><td>${esc(p)}</td>${KINDS.map(k=>`<td class="num">${counts.by_partition_and_kind[p+'/'+k]??0}</td>`).join('')}<td class="num"><b>${counts.by_partition[p]}</b></td></tr>`).join('');
+ return `<div class="scroll"><table><thead>${head}</thead><tbody>${rows}</tbody></table></div><p>All cases: <b>${counts.pool}</b>. AB1 to AB4 are the four abstention kinds; a twin is the resolvable case of an abstention pair.</p>`;
+}
+function movesHtml(m){
+ if(!m)return '<p>No split summary is installed. The moves between partitions are not shown.</p>';
+ const rows=Object.entries(m.case_moves_by_kind).map(([k,v])=>{const [kind,move]=k.split(':');return `<tr><td>${esc(kind)}</td><td>${esc(move.replace('->',' to '))}</td><td class="num">${v}</td></tr>`;}).join('');
+ return `<p>Cases by partition before the move: ${tally(m.before)}</p><p>Whole chemical systems moved: ${tally(m.system_moves)}</p>
+ <div class="scroll"><table><thead><tr><th>Kind</th><th>Move</th><th class="num">Cases</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function seedHtml(r){
+ if(!r)return '';
+ const kinds=Object.entries(r.by_case_kind).map(([k,v])=>`${esc(k)} ${v}`).join(', ');
+ const bad=r.on_disk.matches?'':`<div class="hold fail" id="seed-refusal">The supervised row file on disk does not match the digest on this page. You cannot choose the supervised seed. File: ${esc(r.on_disk.path)}.</div>`;
+ return `<section class="panel"><h3>Dose type</h3><div class="body">
+ <p>Supervised seed: <b>${r.row_count}</b> stored attempts of the base model <b>${esc(r.model)}</b> on training cases, each passed by grader <b>${esc(r.grader_version)}</b>. By case kind: ${kinds}. Each attempt is below the trainer limit of ${esc(r.token_limit)} tokens. Source kind: <span class="mono">${esc(r.source_kind)}</span>.</p>
+ <dl class="kv"><dt>Row manifest SHA-256</dt><dd class="mono" id="seed-sha">${esc(r.sha256)}</dd><dt>File on disk</dt><dd class="${r.on_disk.matches?'pass':'fail'}">${r.on_disk.matches?'Matches the digest':'Does not match'} · ${esc(r.on_disk.path)}</dd></dl>
+ ${bad}<fieldset class="use"><legend>Which dose do you approve?</legend><div class="choice">
+ <label><input type="radio" name="dose" value="rl" checked> Without a supervised seed (GRPO or OPSD only). The record holds no supervised rows.</label>
+ <label><input type="radio" name="dose" value="sft"${r.on_disk.matches?'':' disabled'}> With this supervised seed, then GRPO. The record binds the row manifest above.</label>
+ </div></fieldset></div></section>`;
+}
+function renderJoined(){
+ const c=current, disk=c.manifest_on_disk, page=c.acceptance_page, ok=disk.matches&&page.matches;
+ const sets=c.case_sets.map(r=>`<tr><td>${esc(r.case_set)}</td><td class="mono stamp">${esc(r.manifest_sha256)}</td><td class="mono stamp">${esc(r.exclusion_sha256)}</td><td class="mono stamp">${esc(r.proof_status_sha256)}</td></tr>`).join('');
+ const refuse=disk.matches?'':`<div class="hold fail" id="disk-refusal">The manifest file on disk does not match the digest on this page. You cannot sign. File: ${esc(disk.path)}. On disk: ${esc(disk.sha256||'missing')}.</div>`;
+ const pageRefuse=page.matches?'':`<div class="hold fail">The acceptance page file changed or is missing since the install. You cannot sign until the operator installs again.</div>`;
+ $('content').innerHTML=`<h1>Training approval (D3) · ${esc(c.title)}</h1>
+ <section class="panel"><h3>What you sign</h3><div class="body">
+ <p>You approve weight training on the <b>training</b> partition of the case sets below, graded by grader <b>${esc(c.reward_configs[0]?.grader_version||'not installed')}</b> and paid by the reward table below. The record binds this exact manifest, the draw schedule, the grader version and the reward table. A change of any of them needs a new signature.</p>
+ <p>The signature starts nothing. It does not approve the 40 holdout specimens, a measured scan or cloud spend. It approves supervised rows only when you choose the dose with the supervised seed below. The launch record of the dose pins the actor package, the model weights, the trainer entry and the arm.</p></div></section>
+ ${refuse}${pageRefuse}
+ <dl class="kv"><dt>Manifest file</dt><dd>${esc(c.manifest_name)}</dd><dt>Manifest SHA-256</dt><dd class="mono" id="manifest-sha">${esc(c.manifest_sha256)}</dd><dt>File on disk</dt><dd class="${disk.matches?'pass':'fail'}" id="disk-state">${disk.matches?'Matches the digest':'Does not match'} · ${esc(disk.path)}</dd><dt>Packet SHA-256</dt><dd class="mono">${esc(c.packet_sha256)}</dd><dt>Binding file</dt><dd>${esc(c.binding.name)} · ${esc(c.binding.env_version||'')}<span class="ids">${esc(c.binding.sha256)}</span></dd></dl>
+ <section class="panel"><h3>Cases by partition and kind</h3><div class="body">${kindTable(c.counts)}<p>Only the training partition is used for weight updates. Monitor and transfer are evaluation partitions. Reserve is in no partition.</p></div></section>
+ <section class="panel"><h3>What moved between partitions</h3><div class="body">${movesHtml(c.moves)}</div></section>
+ <section class="panel"><h3>Case sets and draw schedule (the signed content)</h3><div class="body"><div class="scroll"><table><thead><tr><th>Case set</th><th>Batch manifest SHA-256</th><th>Training exclusion SHA-256</th><th>Proof status SHA-256</th></tr></thead><tbody>${sets}</tbody></table></div>
+ <p>Draw schedule SHA-256: <span class="mono stamp">${esc(c.draw_schedule_sha256)}</span></p></div></section>
+ <section class="panel"><h3>Limits that you accept</h3><div class="body"><p>The limits block is in the acceptance page: <span class="mono">${esc(page.path)}</span> <span class="ids">SHA-256 ${esc(page.expected_sha256)} · ${page.matches?'unchanged since the install':'changed or missing'}</span></p>
+ <div class="actions"><button class="btn" id="show-page" type="button"${page.matches?'':' disabled'}>Open the acceptance page</button></div><pre id="page-text" hidden style="white-space:pre-wrap"></pre></div></section>
+ ${seedHtml(c.sft_rows)}
+ <section class="panel"><h3>Evaluation monitors</h3><div class="body"><ul>${c.evaluation_monitors.map(m=>`<li>${esc(m)}</li>`).join('')||'<li>None listed.</li>'}</ul></div></section>
+ ${c.reward_configs.map(rewardHtml).join('')||'<p>No reward configuration is installed for this manifest. Nothing can be approved.</p>'}
+ <p class="muted">A decision is a record only. It starts no evaluation, training or other run.</p>`;
+ if(!ok)document.querySelectorAll('[data-decision]').forEach(b=>{b.disabled=true;});
+ $('show-page').addEventListener('click',async()=>{try{const r=await session.fetch('/api/attempts/training-signature/'+c.manifest_sha256+'/acceptance-page',{cache:'no-store'});
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.detail||'Request refused ('+r.status+').');}
+  $('page-text').textContent=await r.text();$('page-text').hidden=false;}catch(e){message(e.message,true);}});
+ bindDecisions();
+}
+function bindDecisions(){
+ const c=current;
+ document.querySelectorAll('[data-decision]').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.reward,cfg=c.reward_configs.find(x=>x.reward_config_sha256===k);
+  const seed=document.querySelector('input[name="dose"]:checked')?.value==='sft'&&c.sft_rows?{sft_rows_sha256:c.sft_rows.sha256}:{};
+  submit('/'+c.manifest_sha256+'/decision',{decision:b.dataset.decision,packet_sha256:c.packet_sha256,reward_config_sha256:k,abstain_reward:cfg.abstain_reward,...seed});}));
+}
+function render(){
+ const c=current;
+ if(c.manifest_kind==='joined-case-set-v1'){renderJoined();return;}
+ $('content').innerHTML=`<h1>Training approval · ${esc(c.title)}</h1>
+ <dl class="kv"><dt>Manifest file</dt><dd>${esc(c.manifest_name)}</dd><dt>Manifest SHA-256</dt><dd class="mono">${esc(c.manifest_sha256)}</dd><dt>Packet SHA-256</dt><dd class="mono">${esc(c.packet_sha256)}</dd></dl>
+ <section class="panel"><h3>Open findings (${c.open_findings.length})</h3><div class="body"><ul class="questions">${c.open_findings.map(q=>`<li><b>${esc(q.question_id)}.</b> ${esc(q.text)}</li>`).join('')||'<li>None installed.</li>'}</ul></div></section>
+ ${partsHtml()}${c.reward_configs.map(rewardHtml).join('')||'<p>No reward configuration is installed for this manifest. Nothing can be approved.</p>'}
+ <p class="muted">A decision is a record only. It starts no evaluation, training or other run.</p>`;
+ bindDecisions();
+}
+async function submit(path,body){
+ if(busy)return;busy=true;
+ try{await api(path,body);await load(current.manifest_sha256);message('Saved in PhaseEval. No run started.');}
+ catch(e){message(e.message,true);}finally{busy=false;}
+}
+async function load(sha){current=await api('/'+sha);render();}
+async function boot(){
+ if(!await session.boot({mode:'owner',mount:$('session'),onSignedOut:()=>{current=null;$('content').innerHTML='';message('Signed out.',true);}})){message('The training approval needs a signed-in owner session.',true);return;}
+ const sha=new URL(location.href).searchParams.get('manifest');
+ if(!sha){message('Open this page from the case manifest page, with ?manifest=<SHA-256>.',true);return;}
+ try{await load(sha);}catch(e){message(e.message,true);}
+}
+boot();
+</script>
+</body>
+</html>

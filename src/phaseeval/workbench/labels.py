@@ -48,6 +48,17 @@ from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
+from detrix_platform.review.labels import (  # noqa: F401  re-export existing PhaseEval names
+    AIReview,
+    Assignment,
+    Exposure,
+    ExposureDeclaration,
+    JudgeIdentity,
+    Rater,
+    RaterKind,
+    RevealOpened,
+    RevealState,
+)
 from phaseeval.api.auth import (
     LABEL_MODE_ROLES,
     AuthorizationError,
@@ -56,6 +67,7 @@ from phaseeval.api.auth import (
     PrincipalType,
 )
 
+from . import review_sessions
 from . import snapshot as snapshots
 from .model import (
     Attempt,
@@ -66,7 +78,9 @@ from .model import (
     HumanActor,
     ImportedRunResult,
     ImportRun,
+    OptionalTiming,
     Record,
+    ReviewTiming,
     SafeID,
     canonical_bytes,
 )
@@ -82,6 +96,7 @@ from .store import (
 RUBRIC_VERSION = "agentxrd-rubric-v1"
 GUIDANCE_VERSION = "agentxrd-guidance-v1"
 PERMISSION_TEXT_VERSION = "agentxrd-permission-v1"
+CORRECTION_PERMISSION_TEXT_VERSION = "agentxrd-permission-v2"
 
 # The frozen rubric (origin Q9): two per-phase items, two per-analysis items.
 RubricItemId = Literal[
@@ -102,38 +117,7 @@ RUBRIC_TEXT: Mapping[RubricItemId, str] = {
 RubricAnswer = Literal["yes", "no", "cannot_assess"]
 PeakCause = Literal["missing_phase", "already_fitted", "noise_or_profile", "cannot_assess"]
 SignOffVerdict = Literal["would_sign", "would_not_sign", "unresolved"]
-RaterKind = Literal["expert", "owner", "model_judge"]
-Exposure = Literal["blind", "revealed"]
 StepMark = Literal["wrong_move", "went_wrong_here", "good_move", "note"]
-
-
-class JudgeIdentity(Record):
-    """Present only on model_judge records: which model answered under which frozen prompt.
-    Each judge label comes from a fresh tool-less invocation whose whole input is the frozen
-    prompt plus one snapshot; `input_sha256` is the sha256 of that exact input payload, and the
-    judge script refuses a payload carrying any custody field (PI security directive)."""
-
-    model: str = Field(min_length=1, max_length=200)
-    prompt_sha256: Digest
-    input_sha256: Digest
-    run_id: SafeID
-    judge_is_actor_model: bool  # the judge's model produced the episode it judges (KTD11)
-
-
-class Rater(Record):
-    """Stamped by the LabelStore from the authenticated principal, never from the request: the
-    kind derives from the principal type and roles (rater_kind_for). No request type has a
-    rater or rater_kind field, and extra="forbid" rejects a body that supplies one."""
-
-    principal_id: SafeID
-    kind: RaterKind
-    judge: JudgeIdentity | None = None
-
-    @model_validator(mode="after")
-    def judge_iff_model(self) -> Self:
-        if (self.kind == "model_judge") != (self.judge is not None):
-            raise ValueError("a model_judge rater names its judge identity, and only it does")
-        return self
 
 
 class Label(Record):
@@ -149,11 +133,14 @@ class Label(Record):
     guidance_version: SafeID = GUIDANCE_VERSION
     exposure: Exposure
     created_at_utc: datetime
+    timing: OptionalTiming
 
     @model_validator(mode="after")
     def shape(self) -> Self:
         if (self.item in PHASE_ITEMS) != (self.phase_id is not None):
             raise ValueError("phase items name a phase_id; analysis items do not")
+        if self.timing is not None and self.rater.kind == "model_judge":
+            raise ValueError("a model judge's label carries no review timing")
         if self.answer == "cannot_assess" and not self.reason.strip():
             raise ValueError("cannot_assess stores its reason")
         return self
@@ -170,9 +157,12 @@ class PeakCall(Record):
     rater: Rater
     exposure: Exposure
     created_at_utc: datetime
+    timing: OptionalTiming
 
 
-class SignOff(Record):
+class LegacySignOff(Record):
+    model_config = {"title": "SignOff"}
+
     schema_version: Literal["signoff.v1"] = "signoff.v1"
     snapshot: Digest
     root: AttemptRef  # the pattern; reveal is per rater and root
@@ -181,6 +171,18 @@ class SignOff(Record):
     rater: Rater
     exposure: Exposure
     created_at_utc: datetime
+    timing: OptionalTiming
+
+
+class SignOff(LegacySignOff):
+    schema_version: Literal["signoff.v1", "signoff.v2"] = "signoff.v1"
+    ai_review: AIReview | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @model_validator(mode="after")
+    def version_matches(self) -> Self:
+        if (self.schema_version == "signoff.v2") != (self.ai_review is not None):
+            raise ValueError("signoff.v2 requires AI review provenance")
+        return self
 
 
 class StepRef(Record):
@@ -202,6 +204,7 @@ class StepFeedback(Record):
     rater: Rater
     exposure: Exposure
     created_at_utc: datetime
+    timing: OptionalTiming
 
     @model_validator(mode="after")
     def note_carries_a_note(self) -> Self:
@@ -222,49 +225,7 @@ class PermissionRecord(Record):
     public_release: bool
     training: bool
     public_identity_disclosure: bool
-    created_at_utc: datetime
-
-
-class Assignment(Record):
-    """Which human raters review which agent answers of a pattern (root). Written by the admin
-    owner. The snapshots are the review cohort the reveal waits on; a snapshot frozen later
-    (export, refit, judge) never joins it (Build D12)."""
-
-    schema_version: Literal["assignment.v1"] = "assignment.v1"
-    root: AttemptRef
-    raters: tuple[SafeID, ...] = Field(min_length=1)
-    snapshots: tuple[Digest, ...] = Field(min_length=1)  # agent_answer snapshots of this root
-    assigned_by: SafeID
-    created_at_utc: datetime
-
-
-class RevealState(Record):
-    root: AttemptRef
-    principal_id: SafeID
-    signed_off: bool  # this rater signed off every snapshot of the latest assignment's cohort
-    pending_raters: tuple[SafeID, ...]  # assigned raters who have not signed off yet
-    revealed: bool  # reference and other raters' labels visible to this rater
-
-
-class RevealOpened(Record):
-    """The first time the store saw this rater's reveal condition hold for the root (W2 labels)."""
-
-    root: AttemptRef
-    principal_id: SafeID
-    opened_at_utc: datetime
-
-
-class ExposureDeclaration(Record):
-    """An owner's statement that a principal has seen a root's reference outside the workbench
-    (the hackathon owner has seen every demo reference). Append-only under
-    exposure-declarations/<root>/, latest governs. Written by LabelStore.declare_exposure."""
-
-    schema_version: Literal["exposure-declaration.v1"] = "exposure-declaration.v1"
-    principal_id: SafeID
-    root: AttemptRef
-    exposed: Literal[True] = True
-    reason: str = Field(min_length=1, max_length=2000)
-    declared_by: SafeID
+    correction_records_and_reasons: bool = Field(default=False, strict=True, exclude_if=lambda v: v is False)
     created_at_utc: datetime
 
 
@@ -331,6 +292,7 @@ class LabelRequest(Record):
     answer: RubricAnswer
     reason: str = Field(default="", max_length=4000)
     note: str = Field(default="", max_length=4000)
+    timing: OptionalTiming
 
 
 class PeakCallRequest(Record):
@@ -338,26 +300,38 @@ class PeakCallRequest(Record):
     peak_id: SafeID
     cause: PeakCause
     note: str = Field(default="", max_length=4000)
+    timing: OptionalTiming
 
 
 class SignOffRequest(Record):
     snapshot: Digest
     verdict: SignOffVerdict
     comment: str = Field(default="", max_length=8000)
+    timing: OptionalTiming
+    confirm_agent_label: Digest | None = None
 
 
 class StepFeedbackRequest(Record):
     step: StepRef
     mark: StepMark
     note: str = Field(default="", max_length=4000)
+    timing: OptionalTiming
 
 
 class PermissionRequest(Record):
+    permission_text_version: Literal['agentxrd-permission-v1', 'agentxrd-permission-v2', 'gixrd-calibration-permission-v1'] = PERMISSION_TEXT_VERSION
     participation_and_storage: bool
     internal_evaluation_and_calibration: bool
     public_release: bool
     training: bool
     public_identity_disclosure: bool
+    correction_records_and_reasons: bool = Field(default=False, strict=True, exclude_if=lambda v: v is False)
+
+    @model_validator(mode='after')
+    def correction_consent_names_its_text(self) -> Self:
+        if self.correction_records_and_reasons and self.permission_text_version != CORRECTION_PERMISSION_TEXT_VERSION:
+            raise ValueError('Correction consent requires the displayed correction permission text version')
+        return self
 
 
 class EventRef(Record):
@@ -419,6 +393,8 @@ class TrajectoryReviewRequest(Record):
     observed_repair: EventRef | None = None
     repair_status: Literal["not_applicable", "repaired", "unrepaired", "unknown"] = "not_applicable"
     proposed_repair: str = Field(default="", max_length=4000)
+    # Captured once per submission_id: a retry repeats it, a new revision captures a new one.
+    timing: OptionalTiming
 
     @model_validator(mode="after")
     def coherent_judgment(self) -> Self:
@@ -558,8 +534,17 @@ class LabelStore:
 
     def record_permission(self, principal: Principal, request: PermissionRequest) -> PermissionRecord:
         self._rater(principal)
+        return self._save_permission(principal, request)
+
+    def record_correction_permission(self, principal: Principal, request: PermissionRequest) -> PermissionRecord:
+        if not is_admin_owner(principal):
+            raise AuthorizationError('Correction consent requires an owner session')
+        return self._save_permission(principal, request)
+
+    def _save_permission(self, principal: Principal, request: PermissionRequest) -> PermissionRecord:
         record = PermissionRecord(
-            principal_id=principal.principal_id, created_at_utc=self._clock(), **request.model_dump()
+            principal_id=principal.principal_id,
+            created_at_utc=self._clock(), **request.model_dump()
         )
         self._append(self._root / "permissions" / principal.principal_id, record, record.created_at_utc)
         return record
@@ -619,6 +604,7 @@ class LabelStore:
             created_at_utc=self._clock(),
         )
         _check_target(found, label.phase_id)
+        self._timed(principal, request.timing, root=found.root, snapshot=request.snapshot)
         self._append(self._root / "labels" / request.snapshot, label, label.created_at_utc)
         return label
 
@@ -634,20 +620,27 @@ class LabelStore:
             exposure=self._exposure(principal.principal_id, found.root),
             created_at_utc=self._clock(),
         )
+        self._timed(principal, request.timing, root=found.root, snapshot=request.snapshot)
         self._append(self._root / "peak-calls" / request.snapshot, call, call.created_at_utc)
         return call
 
     def sign_off(self, principal: Principal, request: SignOffRequest) -> SignOff:
+        from . import agent_labels
+
         rater = self._rater(principal)
         found = self.snapshot(principal, request.snapshot)
         self._require_participation(principal.principal_id)
+        provenance, request = agent_labels.prepare_signoff(self, principal, request)
         signoff = SignOff(
-            **request.model_dump(),
+            **request.model_dump(exclude={"confirm_agent_label"}),
+            schema_version="signoff.v2" if provenance else "signoff.v1",
+            ai_review=provenance,
             root=found.root,
             rater=rater,
             exposure=self._exposure(principal.principal_id, found.root),
             created_at_utc=self._clock(),
         )
+        self._timed(principal, request.timing, root=found.root, snapshot=request.snapshot)
         self._append(self._root / "signoffs" / found.root, signoff, signoff.created_at_utc)
         return signoff
 
@@ -662,7 +655,9 @@ class LabelStore:
             rater=rater,
             exposure=self._exposure(principal.principal_id, root),
             created_at_utc=self._clock(),
+            timing=request.timing,
         )
+        self._timed(principal, request.timing, root=root)
         self._append(self._root / "step-feedback" / request.step.attempt, feedback, feedback.created_at_utc)
         return feedback
 
@@ -681,6 +676,7 @@ class LabelStore:
         turns = snapshots.method_trace(self._store, self, principal, request.snapshot)
 
         validate_judgment_events(turns, evidence=request.evidence, earliest_error=request.earliest_error, observed_repair=request.observed_repair)
+        self._timed(principal, request.timing, root=found.root, snapshot=request.snapshot)
         record = TrajectoryReview(
             **request.model_dump(), rater=rater,
             exposure=self._exposure(principal.principal_id, found.root), created_at_utc=self._clock(),
@@ -713,6 +709,65 @@ class LabelStore:
                 if permission and permission.participation_and_storage and getattr(permission, _USE_FIELD[use]):
                     rows.extend(self._trajectory_history(snapshot_dir.name, principal_id))
         return tuple(rows)
+
+    def checkpoint(
+        self, principal: Principal, timing: ReviewTiming, segments: tuple[review_sessions.ActiveSegment, ...] | None = None
+    ) -> review_sessions.ReviewSession:
+        """POST /snapshots/{digest}/review-session: the rater's own review timing, kept apart from
+        every judgment, with its active segments (pauses and resumes) when the page sends them.
+        Stored only with participation, like the rater's other records (R33)."""
+        self._rater(principal)
+        self.snapshot(principal, timing.snapshot)
+        self._require_participation(principal.principal_id)
+        return review_sessions.checkpoint(self._root, "pxrd", principal.principal_id, timing, self._clock(), segments)
+
+    def own_sessions(self, principal: Principal, digest: Digest) -> tuple[review_sessions.ReviewSession, ...]:
+        """The rater's own sessions on one snapshot, so the page restores its timing after a reload."""
+        self._rater(principal)
+        self.snapshot(principal, digest)
+        found = review_sessions.sessions(self._root, "pxrd", principal.principal_id)
+        return tuple(s for s in found if s.timing.snapshot == digest)
+
+    def own_segments(self, principal: Principal, session: review_sessions.ReviewSession) -> tuple[review_sessions.ActiveSegment, ...]:
+        """The pauses and resumes of one of the rater's own sessions (review_sessions.ReviewSegments)."""
+        self._rater(principal)
+        if session.principal_id != principal.principal_id:
+            raise PermissionError("another rater's session")
+        return review_sessions.segments(self._root, "pxrd", principal.principal_id, session.timing.review_id)
+
+    def export_sessions(self, use: ExportUse) -> tuple[review_sessions.ReviewSession, ...]:
+        """One row per principal and review_id, for raters whose latest permission allows `use`."""
+        rows = []
+        for principal_id in review_sessions.principals(self._root, "pxrd"):
+            if self.allows(principal_id, use):
+                rows.extend(review_sessions.sessions(self._root, "pxrd", principal_id))
+        return tuple(rows)
+
+    def allows(self, principal_id: str, use: ExportUse) -> bool:
+        """This person's latest permission allows storing their records and `use` (R33)."""
+        permission = self._permission(principal_id)
+        return bool(permission and permission.participation_and_storage and getattr(permission, _USE_FIELD[use]))
+
+    def timed(self, principal: Principal, timing: ReviewTiming | None, *, root: str) -> None:
+        """An expert action, note, preference or composition record carrying review timing: the
+        timing names a snapshot of the same pattern that this rater may read, and is stored only
+        with participation (R33). The record itself without timing keeps its own rules."""
+        if timing is None:
+            return
+        self._rater(principal)
+        self._require_participation(principal.principal_id)
+        self._timed(principal, timing, root=root)
+
+    def _timed(self, principal: Principal, timing: ReviewTiming | None, *, root: str, snapshot: str | None = None) -> None:
+        """Check a record's timing against what it judges, then fold it into the session. Every
+        caller has already required participation."""
+        if timing is None:
+            return
+        if snapshot is not None and timing.snapshot != snapshot:
+            raise ValueError("review timing names another snapshot than the record")
+        if self.snapshot(principal, timing.snapshot).root != root:
+            raise ValueError("review timing names a snapshot of another pattern")
+        review_sessions.checkpoint(self._root, "pxrd", principal.principal_id, timing, self._clock())
 
     def _trajectory_history(self, digest: str, principal_id: str) -> tuple[TrajectoryReview, ...]:
         directory = self._root / "trajectory-reviews" / _hex(digest) / principal_id
@@ -748,6 +803,9 @@ class LabelStore:
         judge identity and the answer come from the caller."""
         if rater_kind_for(principal) != "model_judge":
             raise AuthorizationError("only a model judge principal writes judge labels")
+        from . import control_reviews
+        if label.snapshot in control_reviews.snapshots(self) and not control_reviews.complete(self):
+            raise ValueError("Finish the independent review cohort before model judging")
         if label.rater.judge is None:
             raise ValueError("a judge label names its judge identity")
         found = self.snapshot(principal, label.snapshot)
@@ -780,6 +838,20 @@ class LabelStore:
             if s.snapshot == snapshot and s.rater.principal_id == principal.principal_id
         ]
         return mine[-1] if mine else None
+
+    def review_records(
+        self, snapshot: Digest
+    ) -> tuple[tuple[SignOff, ...], tuple[Label, ...], dict[str, tuple[TrajectoryReview, ...]]]:
+        """Every human sign-off, rubric label and method-review history on one snapshot, oldest
+        first, by rater principal id. For the admin owner's data review (data_review.packet_rows),
+        which reads the owner-rater delegate's records without the rater projection. The caller
+        authorizes. Model judge labels are left out."""
+        found = self._snapshot(snapshot)
+        signoffs = tuple(s for s in _records(self._root / "signoffs" / found.root, SignOff) if s.snapshot == snapshot)
+        marks = tuple(m for m in _records(self._root / "labels" / snapshot, Label) if m.rater.kind != "model_judge")
+        directory = self._root / "trajectory-reviews" / snapshot
+        reviewers = sorted(os.listdir(directory)) if os.path.lexists(directory) else []
+        return signoffs, marks, {p: self._trajectory_history(snapshot, p) for p in reviewers}
 
     def has_signed(self, principal: Principal, snapshot: Digest) -> bool:
         """The store holds this rater's own sign-off on this snapshot (triage.Triage.revealed)."""
@@ -820,8 +892,14 @@ class LabelStore:
                 )
             return allowed[rater.principal_id]
 
+        from . import control_reviews
+        controls = control_reviews.snapshots(self)
+        control_attempts = {self._snapshot(d).origin for d in controls}
+
         def every[R: Label | PeakCall | SignOff | StepFeedback](name: str, kind: type[R]) -> tuple[R, ...]:
-            return tuple(r for d in self._subdirs(name) for r in _records(d, kind) if admits(r.rater))
+            return tuple(r for d in self._subdirs(name) for r in _records(d, kind)
+                         if admits(r.rater) and getattr(r, "snapshot", None) not in controls
+                         and getattr(getattr(r, "step", None), "attempt", None) not in control_attempts)
 
         return (
             every("labels", Label),
@@ -940,6 +1018,10 @@ def _records[R: Record](directory: Path, kind: type[R]) -> tuple[R, ...]:
 def _latest[R: Record](directory: Path, kind: type[R]) -> R | None:
     found = _records(directory, kind)
     return found[-1] if found else None
+
+
+# Review extensions use the same record integrity checks as the label store.
+read_records = _records
 
 
 def _read_snapshot(store_root: Path, digest: str) -> snapshots.AnalysisSnapshot:

@@ -33,7 +33,8 @@ _DEFAULT_CACHE_DIR = Path.home() / ".axa" / "cache" / "str"
 # v3: TDS unit fix (AXA-ynoj) — B_iso now converted Angstrom^2 -> nm^2 at the write
 # boundary. The generator's code is not part of the cache key, so every generator
 # behavior change MUST bump this version or pre-fix .str files are served verbatim.
-_STR_CACHE_VERSION = 3
+# v4: numeric profile settings are fixed native values, not PARAM expressions.
+_STR_CACHE_VERSION = 4
 
 
 class StrCache:

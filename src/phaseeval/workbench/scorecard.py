@@ -19,9 +19,8 @@ only on fail: it never stands in for the support or defensibility a step asks ab
 Raters of one kind who disagree read unknown. Sources:
 - deterministic_check: K1, K2 and K5 frozen on the snapshot under its CheckPolicy, and whether
   the run ended with a submitted answer.
-- reference_match: the case's published reference phase list (formula level, every polymorph
-  counts). Rendered "matches published reference", never "correct": DEV006's reference omits a
-  phase the DARA authors call correct.
+- reference_match: candidate-mapped formula coverage only, not a structure-equivalence check.
+  Never decides scientific outcomes or contributes reward; alternatives need expert review.
 - model_judge: initial blind model-judge labels. Never rendered as expert labels.
 - expert_label: expert-kind labels and step feedback only. Owner labels are revealed demo labels
   and never count.
@@ -56,6 +55,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
+from phaseeval.api import user_session
 from phaseeval.api.auth import Principal, PrincipalAuthenticator, PrincipalType
 from phaseeval.api.routes.attempts import authenticate_principal, get_attempt_authenticator
 
@@ -100,7 +100,7 @@ SOURCES: tuple[Source, ...] = (
 )
 SOURCE_TEXT: Mapping[Source, str] = {
     "expert_label": "expert label",
-    "reference_match": "published reference",  # a reading says "matches" or "does not match published reference"
+    "reference_match": "reference coverage diagnostic",
     "deterministic_check": "deterministic check",
     "model_judge": "model judge",
 }
@@ -115,7 +115,7 @@ class Decider(Record):
     rule: str  # what pass and fail mean, in words
     # "fail_only": a mechanical fact (a submission, amounts copied from the fit, no residual peak)
     # that can sink a step but never stands in for the support or defensibility it asks about.
-    decides: Literal["pass_or_fail", "fail_only"] = "pass_or_fail"
+    decides: Literal["pass_or_fail", "fail_only", "diagnostic_only"] = "pass_or_fail"
 
 
 class StepDefinition(Record):
@@ -137,9 +137,10 @@ STEP_DEFINITIONS: tuple[StepDefinition, ...] = (
             Decider(
                 source="reference_match",
                 check="reference.tried",
-                rule="every published reference phase is refined with one of its own reference structures (the shipped"
-                " candidate ids custody maps it to) in at least one recorded refinement call; another structure of the"
-                " same formula does not count (parsed from call summaries, so a miss may come from a truncated summary)",
+                rule="reference formula coverage through the shipped candidate mapping in recorded refinement calls;"
+                " does not assess structure equivalence or scientific success. Unmapped alternatives need expert review;"
+                " truncated call summaries may omit candidates",
+                decides="diagnostic_only",
             ),
         ),
         trace_anchor="the first candidate screen, else the first refinement",
@@ -157,7 +158,9 @@ STEP_DEFINITIONS: tuple[StepDefinition, ...] = (
             Decider(
                 source="reference_match",
                 check="reference.phase_list",
-                rule="the answer's phase list equals the published reference list at formula level; every polymorph counts",
+                rule="reference formula coverage through the same shipped candidate mapping used for search;"
+                " does not assess polymorph correctness or structure equivalence. Expert review decides valid alternatives",
+                decides="diagnostic_only",
             ),
             Decider(
                 source="deterministic_check",
@@ -309,7 +312,7 @@ class RewardSpec(Record):
 
 
 REWARD_SPEC_V0 = RewardSpec(
-    version="reward-v0.1-2026-10-27",  # v0's terms; the total leaves out the judge share
+    version="diagnostic-score-v0.3-2026-11-04",  # reference coverage and uncalibrated judges are diagnostic only
     components=(
         RewardComponent(
             id="answered",
@@ -344,7 +347,7 @@ REWARD_SPEC_V0 = RewardSpec(
             source="reference_match",
             check="reference.phase_list",
             weight=0.20,
-            rule="1 if the phase list matches the published reference (owner only, DEV cases)",
+            rule="diagnostic only: 1 if reference formula coverage matches; excluded from total and training reward",
         ),
         RewardComponent(
             id="judge_phase_supported",
@@ -364,12 +367,14 @@ REWARD_SPEC_V0 = RewardSpec(
     rules=(
         "An episode with no answer scores 0 on every component.",
         "A check that is flagged or not computable scores 0 (fail closed, as triage routes it).",
-        "A component with no reading (no reference, no judge answer) scores 0 and is listed as missing.",
-        "Weights sum to 1.0: 0.80 on verifiable checks, 0.20 on model-judge items.",
+        "A missing reading contributes 0 only to this mechanical diagnostic, never to a training reward.",
+        "Declared weights sum to 1.0: 0.60 on mechanical checks, 0.20 on reference coverage, 0.20 on model-judge items.",
+        "Reference coverage does not verify structure identity or valid alternatives and never contributes to the total."
+        " The diagnostic total has a ceiling of 0.60, is not renormalized, and is not a scientific success score.",
         "Model-judge components are provisional until a judge is calibrated against expert labels: their share is reported"
         " and never counted in the total.",
-        "The total is a diagnostic. The training reward is 0 until the case is admitted under its versioned admission policy"
-        " and a training reward is pinned against admitted expert judgments.",
+        "The total is a diagnostic. Training reward is null. Scientific SFT scoring is performed separately by"
+        " workbench.scientific_reward against training-eligible episodes and counted expert judgments.",
         "A trainer must exclude infrastructure-invalid episodes from training rather than treat them as scientific zeros.",
     ),
 )
@@ -418,13 +423,13 @@ class RewardTerm(Record):
 
 class RewardBreakdown(Record):
     spec_version: str
-    total: float  # the verifiable terms only: an uncalibrated judge term is a diagnostic
+    total: float  # mechanical terms only; reference coverage and judges are diagnostic
     verifiable: float
     judge: float  # the model-judge share, reported and never in the total or a training reward
     terms: tuple[RewardTerm, ...]
     validity: Literal["valid", "infrastructure_invalid"]
     admitted: bool  # admission.admission_state of the episode's case
-    training: float  # what a trainer may use: 0 while anything in training_withheld holds
+    training: float | None  # never a training source; scientific_reward emits the separately pinned table
     training_withheld: tuple[str, ...]
 
 
@@ -675,7 +680,7 @@ def _check(snap: AnalysisSnapshot | None, code: str) -> Reading:
                 source="deterministic_check",
                 check=code,
                 outcome=outcome,
-                detail=f"{c.status} ({c.policy_version}): {c.detail[:300]}",
+                detail=f"{c.status} ({c.policy_version}): {c.detail}",
             )
     return Reading(
         source="deterministic_check",
@@ -708,7 +713,7 @@ def _decide(
     by_key = {(r.source, r.check): r for r in readings}
     for decider in DEFINITION[step].deciders:
         reading = by_key.get((decider.source, decider.check))
-        if reading is not None and (
+        if reading is not None and decider.decides != "diagnostic_only" and (
             reading.outcome == "fail"
             or (reading.outcome == "pass" and decider.decides == "pass_or_fail")
         ):
@@ -859,8 +864,8 @@ def scorecard_view(
         + "; "
         + "; ".join(f"{j.model} answered yes on {j.yes} of {j.labels}" for j in judges)
         + ".",
-        "Reference match is the published reference phase list at formula level, never 'correct': DEV006's reference omits"
-        " Bi2CO5, which the DARA authors report. Owner only.",
+        "Reference coverage is diagnostic only, never 'correct': it neither decides scientific outcomes nor contributes"
+        " reward. Polymorph identity and alternative structures require expert review. Owner only.",
         "Analyst coding is an agent's reading of the U6 trajectories against custody ("
         + FAILURE_DOC
         + "), not an expert label.",
@@ -973,13 +978,7 @@ def _score(
                 detail="no published reference on this host",
             )
         tried = {c for r in refine_calls for c in CANDIDATE.findall(r.summary)}
-        missed = [
-            f"{p['formula']} ("
-            + (f"SG {p['space_group']}, " if p.get("space_group") else "")
-            + f"{', '.join(p['candidates'])})"
-            for p in ref["phases"]
-            if not tried & set(p["candidates"])
-        ]
+        missed = snapshot_module._match(tuple(tried), ref, "best_fit")["missed"]
         if not refine_calls:
             return Reading(
                 source="reference_match",
@@ -991,10 +990,10 @@ def _score(
             source="reference_match",
             check="reference.tried",
             outcome="fail" if missed else "pass",
-            detail=f"{len(refine_calls)} refinement calls; did not try the published reference structure for"
-            f" {'; '.join(missed)}. Other structures of the same formula do not count here"
+            detail=f"{len(refine_calls)} refinement calls; reference formula coverage missing for"
+            f" {'; '.join(missed)}. Unmapped alternatives and structure identity need expert review"
             if missed
-            else f"every reference formula tried in {len(refine_calls)} refinement calls",
+            else f"every reference formula covered in {len(refine_calls)} refinement calls; structure identity not assessed",
         )
 
     def ref_list() -> Reading:
@@ -1225,11 +1224,12 @@ def _reward(
                     weight=c.weight,
                     value=1.0 if outcome == "pass" else 0.0,
                     missing=outcome == "unknown",
-                    detail=reading.detail[:200] if reading else "no reading",
+                    detail=reading.detail if reading else "no reading",
                 )
             )
     judge_ids = {c.id for c in REWARD_SPEC_V0.components if c.source == "model_judge"}
-    verifiable = sum(t.weight * t.value for t in terms if t.id not in judge_ids)
+    mechanical_ids = {c.id for c in REWARD_SPEC_V0.components if c.source == "deterministic_check"}
+    verifiable = sum(t.weight * t.value for t in terms if t.id in mechanical_ids)
     judged = sum(t.weight * t.value for t in terms if t.id in judge_ids)
     admitted, why = admission
     withheld = (
@@ -1245,7 +1245,7 @@ def _reward(
         terms=tuple(terms),
         validity="infrastructure_invalid" if invalid else "valid",
         admitted=admitted,
-        training=0.0,
+        training=None,
         training_withheld=withheld,
     )
 
@@ -1838,6 +1838,16 @@ def _count(c: Count | None) -> str:
     )
 
 
+def _reward_cell(reward: RewardBreakdown) -> str:
+    if reward.validity != "valid":
+        return "Invalid run: infrastructure failure"
+    missing = sum(t.missing for t in reward.terms)
+    return (
+        f"<b>{reward.total:.2f}</b><span class=\"sub\">Provisional subtotal, not accuracy."
+        f" {missing} components lack evidence.</span>"
+    )
+
+
 def render(view: ScorecardView, dataset_section: str = "") -> str:
     """The scorecard's tables as one HTML fragment; the page inserts it after an authenticated
     fetch. Every value is escaped."""
@@ -1868,7 +1878,7 @@ def render(view: ScorecardView, dataset_section: str = "") -> str:
                     '<ol class="dec">'
                     + "".join(
                         f"<li><b>{E(SOURCE_TEXT[x.source])}</b> <code>{E(x.check)}</code>"
-                        f"{' <i>(decides only on fail)</i>' if x.decides == 'fail_only' else ''}: {E(x.rule)}</li>"
+                        f"{' <i>(decides only on fail)</i>' if x.decides == 'fail_only' else ' <i>(diagnostic only)</i>' if x.decides == 'diagnostic_only' else ''}: {E(x.rule)}</li>"
                         for x in d.deciders
                     )
                     + "</ol>",
@@ -1907,7 +1917,7 @@ def render(view: ScorecardView, dataset_section: str = "") -> str:
                 "ending",
                 "Rwp",
                 *(title[s] for s in STEPS),
-                "reward v0",
+                "provisional reward",
                 "analyst coding",
             ),
             (
@@ -1922,7 +1932,7 @@ def render(view: ScorecardView, dataset_section: str = "") -> str:
                         f"<small>{E(SHORT[s.source]) if s.source else 'no source'}{' · ' + E(s.failure_code) if s.failure_code else ''}</small></button>"
                         for s in e.steps
                     ),
-                    f"<b>{e.reward.total:.2f}</b>",
+                    _reward_cell(e.reward),
                     (
                         f'<button type="button" class="cell analyst" data-ep="{E(e.episode)}" data-step="analyst">{E(e.analyst.code)}'
                         f"<small>{'disputed' if e.analyst.disputed else 'first divergence'}</small></button>"
@@ -1962,7 +1972,7 @@ def render(view: ScorecardView, dataset_section: str = "") -> str:
             ),
             "no failed steps",
         ),
-        '<h2 id="rl">RL view: reward spec v0</h2>',
+        '<h2 id="rl">Proposed reward calculation</h2>',
         '<p class="shortfall">No model was trained on this. The reward is declared so it can be inspected; it is not a validated training signal.</p>',
         _table(
             f"Reward spec {view.reward_spec.version}",
@@ -2160,8 +2170,7 @@ def render(view: ScorecardView, dataset_section: str = "") -> str:
 
 
 def _disputed_note(view: ScorecardView) -> str:
-    """Episodes that lose the reference term only on a disputed phase: what a reference-match
-    reward would teach a policy to stop reporting."""
+    """Keep reference disagreements visible without turning them into training penalties."""
     hit = [
         e
         for e in view.episodes
@@ -2175,9 +2184,9 @@ def _disputed_note(view: ScorecardView) -> str:
         return ""
     cases = ", ".join(sorted({e.case_id for e in hit}))
     return (
-        f'<p class="shortfall">{len(hit)} of {len(view.episodes)} episodes ({cases}) lose the reference term only on a'
-        " disputed phase the source authors report. Trained on reward v0 as declared, a policy would learn to drop that"
-        " call. An expert label on these answers should decide before any reference term is used as reward.</p>"
+        f'<p class="shortfall">{len(hit)} of {len(view.episodes)} episodes ({cases}) differ from the reference only on a'
+        " disputed phase the source authors report. This diagnostic changes neither scientific outcomes nor reward."
+        " An expert must adjudicate the alternative.</p>"
     )
 
 
@@ -2193,24 +2202,24 @@ def _mean_reward(episodes: Iterable[EpisodeScore], field: str) -> tuple[float | 
 
 
 def _reward_tables(view: ScorecardView) -> str:
-    ids = [c.id for c in view.reward_spec.components]
+    ids = [c.id + (" (excluded)" if c.source in {"reference_match", "model_judge"} else "") for c in view.reward_spec.components]
     per_episode = _table(
-        "Reward per episode under v0 (value x weight; a dash marks a missing reading scored 0). The total leaves out the"
-        " uncalibrated judge share; training is the reward a trainer may use, hover it for why it is withheld",
-        ("case", "model", "run", *ids, "verifiable", "judge (not in total)", "total", "training"),
+        "Proposed reward per run: value × weight. Missing evidence contributes zero. The subtotal excludes reference coverage and model judges"
+        " and does not measure scientific accuracy. Training rewards are withheld.",
+        ("case", "model", "run", *ids, "mechanical subtotal", "judge share, excluded", "provisional subtotal", "training"),
         (
             (
                 E(e.case_id),
                 E(e.model),
                 f'<span class="mono">{E(e.job)}</span>',
                 *(
-                    f'<span title="{E(t.detail)}">{"-" if t.missing else f"{t.value * t.weight:.2f}"}</span>'
+                    f'<span title="{E(t.detail)}">{"Missing" if t.missing else f"{t.value * t.weight:.2f}"}</span>'
                     for t in e.reward.terms
                 ),
                 f"{e.reward.verifiable:.2f}",
                 f"{e.reward.judge:.2f}",
-                f"<b>{e.reward.total:.2f}</b>",
-                f'<span title="{E("; ".join(e.reward.training_withheld))}">{e.reward.training:.2f}'
+                _reward_cell(e.reward),
+                f'<span title="{E("; ".join(e.reward.training_withheld))}">{"unscored" if e.reward.training is None else format(e.reward.training, ".2f")}'
                 f'{" (withheld)" if e.reward.training_withheld else ""}</span>',
             )
             for e in view.episodes
@@ -2269,9 +2278,9 @@ def _principal(
     authorization: Annotated[str | None, Header()] = None,
     authenticator: PrincipalAuthenticator = Depends(get_attempt_authenticator),
 ) -> Principal:
-    if authorization is None and local_mode() and _same_origin_loopback(request):
+    if authorization is None and local_mode() and user_session.configured_sessions(request) is None and _same_origin_loopback(request):
         return LOCAL_OWNER
-    return authenticate_principal(authorization, authenticator)
+    return authenticate_principal(authorization, authenticator, request=request)
 
 
 def _same_origin_loopback(request: Request) -> bool:

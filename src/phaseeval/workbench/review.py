@@ -45,6 +45,7 @@ from .model import (
     InfraFailed,
     MaterialContext,
     MeasurementContext,
+    OptionalTiming,
     Record,
     Recorded,
     Refused,
@@ -105,6 +106,7 @@ VISIBILITY: Mapping[tuple[str, str], frozenset[Audience]] = {
     ("ChildAttempt", "outcome"): _BOTH,
     ("ChildAttempt", "idempotency_key"): _OWN,
     ("ChildAttempt", "created_at_utc"): _BOTH,
+    ("ChildAttempt", "timing"): _EXPERT,  # a person's review session estimate
 }
 
 ARTIFACT_AUDIENCE: Mapping[ArtifactRole, frozenset[Audience]] = {
@@ -391,6 +393,7 @@ class Note(Record):
     author: HumanActor
     created_at_utc: datetime
     text: str = Field(min_length=1, max_length=8000)
+    timing: OptionalTiming
 
 
 class Preference(Record):
@@ -403,6 +406,7 @@ class Preference(Record):
     rejected: AttemptRef
     reason: str = Field(min_length=1, max_length=4000)
     created_at_utc: datetime
+    timing: OptionalTiming
 
     @model_validator(mode="after")
     def two_digests(self) -> Self:
@@ -484,6 +488,7 @@ class RevealEvent(Record):
 class NoteRequest(Record):
     kind: Literal["note"] = "note"
     text: str = Field(min_length=1, max_length=8000)
+    timing: OptionalTiming
 
 
 class PreferenceRequest(Record):
@@ -491,6 +496,7 @@ class PreferenceRequest(Record):
     chosen: AttemptRef
     rejected: AttemptRef
     reason: str = Field(min_length=1, max_length=4000)
+    timing: OptionalTiming
 
 
 RecordRequest = Annotated[

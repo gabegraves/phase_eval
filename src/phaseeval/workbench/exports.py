@@ -9,7 +9,7 @@ Target path: src/phaseeval/workbench/exports.py (public). Entry points:
 writes episodes.jsonl, excluded.jsonl (typed reasons) and manifest.json. Re-export of the same
 snapshot and inputs is byte-identical. `scripts/workbench/build_eval_dataset.py` adds the eval
 dataset around that export: frozen analysis snapshots, labels split by rater kind, peak calls,
-sign-offs, step feedback, judge inputs and a manifest with denominators. Every JSON Schema under
+sign-offs, step feedback, judge inputs, review timing sessions and a manifest with denominators. Every JSON Schema under
 `schemas/` is generated from these types (`dataset_json_schemas`), so a schema and its type
 cannot disagree.
 
@@ -22,11 +22,8 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import hmac
 import json
-import os
 import re
-import secrets
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
@@ -36,6 +33,12 @@ from typing import Any, Literal, Self
 from fastapi import APIRouter
 from pydantic import Field, JsonValue, TypeAdapter, ValidationError, model_validator
 
+from detrix_platform.review.exports import (  # noqa: F401  re-export existing PhaseEval names
+    RaterPseudonyms,
+)
+from detrix_platform.review.exports import (
+    swap_ids as _swap_ids,
+)
 from phaseeval.api.auth import Principal
 
 from . import policy
@@ -45,6 +48,7 @@ from .labels import (
     RUBRIC_VERSION,
     ExportUse,
     Label,
+    LegacySignOff,
     PeakCall,
     Rater,
     SignOff,
@@ -85,6 +89,7 @@ from .policy import (
 )
 from .qualification import CaseExpectation, NotGradable, QualificationReport
 from .review import Annotation, Note, Preference
+from .review_sessions import ReviewSession
 from .snapshot import AnalysisSnapshot, SnapshotKind
 from .store import WorkbenchStore
 
@@ -210,7 +215,9 @@ def _record_id(fields: Mapping[str, Any]) -> str:
 
 
 def export_episodes(store: WorkbenchStore, roots: Iterable[AttemptDigest], inputs: ExportInputs) -> ExportBundle:
-    """Pure over one walked snapshot plus inputs. Rows sorted by (root, leaf)."""
+    """Pure over one walked snapshot plus inputs. Rows sorted by (root, leaf). The owner's private
+    replay and archive bundle: it declares no data use, so it applies no rater permission and
+    carries every record as stored, review timing included. build_dataset is the use-scoped export."""
     episodes: list[EpisodeRecord] = []
     excluded: list[ExcludedEpisode] = []
     roots = tuple(sorted(roots))
@@ -502,9 +509,11 @@ SCHEMA_FILES: Mapping[str, Any] = {
     "snapshot.v1.json": AnalysisSnapshot,
     "label.v1.json": Label,
     "peak-call.v1.json": PeakCall,
-    "signoff.v1.json": SignOff,
+    "signoff.v1.json": LegacySignOff,
+    "signoff.v2.json": SignOff,
     "step-feedback.v1.json": StepFeedback,
     "trajectory-review.v1.json": TrajectoryReview,
+    "review-session.v1.json": ReviewSession,
     "judge-input.v1.json": JudgeInput,
     "judge-manifest.v1.json": JudgeManifest,
     "case-expectation.v2.json": Expectation,
@@ -518,12 +527,13 @@ SCHEMA_FOR_FILE: Mapping[str, str] = {
     "labels.expert.jsonl": "label.v1.json",
     "labels.model_judge.jsonl": "label.v1.json",
     "peak_calls.jsonl": "peak-call.v1.json",
-    "signoffs.jsonl": "signoff.v1.json",
+    "signoffs.jsonl": "signoff.v2.json",
     "step_feedback.jsonl": "step-feedback.v1.json",
     "judge_inputs.jsonl": "judge-input.v1.json",
 }
 OPTIONAL_SCHEMA_FOR_FILE: Mapping[str, str] = {
     "trajectory_reviews.jsonl": "trajectory-review.v1.json",
+    "review_sessions.jsonl": "review-session.v1.json",
 }
 # The grader side of the private export (final contract row U6); a public bundle carries neither.
 PRIVATE_SCHEMA_FOR_FILE: Mapping[str, str] = {
@@ -558,38 +568,9 @@ class Dataset(Record):
     expectations: tuple[Expectation, ...]  # private scope only
     reports: tuple[QualificationReport, ...]  # private scope only
     trajectory_reviews: tuple[TrajectoryReview, ...] = ()
-
-
-class RaterPseudonyms:
-    """R33: rater ids are pseudonymous in every export file. The salt and the identity map live
-    only under the private store root (0700 directory, 0600 files), never in a dataset dir."""
-
-    def __init__(self, private_dir: Path) -> None:
-        self.dir = private_dir
-        self.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.dir, 0o700)
-        salt = self.dir / "rater-pseudonym-salt"
-        if not salt.exists():
-            fd = os.open(salt, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w") as handle:
-                handle.write(secrets.token_hex(32))
-        self._salt = salt.read_text().strip().encode()
-        self.identities: dict[str, str] = {}
-
-    def __call__(self, principal_id: str) -> str:
-        name = "r-" + hmac.new(self._salt, principal_id.encode(), hashlib.sha256).hexdigest()[:12]
-        self.identities[name] = principal_id
-        return name
-
-    def write_map(self) -> Path:
-        path = self.dir / "rater-identity-map.json"
-        data = json.dumps(dict(sorted(self.identities.items())), indent=2) + "\n"
-        tmp = self.dir / f".rater-identity-map.{secrets.token_hex(4)}"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as handle:
-            handle.write(data)
-        os.replace(tmp, path)
-        return path
+    # One row per rater and review_id: the latest cumulative timing, never a sum of the copies
+    # on that session's records (review_sessions).
+    review_sessions: tuple[ReviewSession, ...] = ()
 
 
 def _pseudonymous[T: (Label, PeakCall, SignOff, StepFeedback, TrajectoryReview)](
@@ -597,17 +578,6 @@ def _pseudonymous[T: (Label, PeakCall, SignOff, StepFeedback, TrajectoryReview)]
 ) -> T:
     rater: Rater = record.rater
     return record.model_copy(update={"rater": rater.model_copy(update={"principal_id": pseudonym(rater.principal_id)})})
-
-
-def _swap_ids(value: Any, ids: frozenset[str], pseudonym: Callable[[str], str]) -> Any:
-    if isinstance(value, dict):
-        return {
-            key: pseudonym(item) if key == "principal_id" and item in ids else _swap_ids(item, ids, pseudonym)
-            for key, item in value.items()
-        }
-    if isinstance(value, list):
-        return [_swap_ids(item, ids, pseudonym) for item in value]
-    return value
 
 
 def pseudonymous_episode(record: EpisodeRecord, pseudonym: Callable[[str], str]) -> EpisodeRecord:
@@ -702,6 +672,18 @@ def publishable_v0(record: EpisodeRecord, registry: RightsRegistry) -> bool:
     )
 
 
+def _timed_authors(record: EpisodeRecord) -> frozenset[str]:
+    """The people whose review timing is on the episode's attempts, notes or preferences."""
+    authors = {s.attempt.actor.principal_id for s in record.steps if s.attempt.timing is not None}
+    authors |= {
+        note.author.principal_id
+        for step in record.steps
+        for note in step.annotations
+        if isinstance(note, Note | Preference) and note.timing is not None
+    }
+    return frozenset(authors)
+
+
 def build_dataset(
     store: WorkbenchStore,
     labels: Any,  # labels.LabelStore over the same store root
@@ -737,6 +719,17 @@ def build_dataset(
         for row in (store_manifest or {}).get("rows", ()):  # load_store.py: one row per trial
             if row.get("error"):
                 exclusions.append(DatasetExclusion(kind="run", ref=str(row["trial_dir"]), reasons=(str(row["error"]),)))
+    # A person's review timing on an attempt, note or preference is part of that record's bytes,
+    # which its digest names, so it is never stripped: a path carrying timing whose author's
+    # permission does not allow `use` is excluded whole. Paths without that timing, such as the
+    # agent's own run beside an expert's timed correction, stay.
+    allowed = {e.leaf: all(labels.allows(a, use) for a in _timed_authors(e)) for e in in_scope}
+    exclusions += [
+        DatasetExclusion(kind="episode", ref=e.leaf, reasons=(f"review timing without {use} permission",))
+        for e in in_scope
+        if not allowed[e.leaf]
+    ]
+    in_scope = tuple(e for e in in_scope if allowed[e.leaf])
     scoped_attempts = {step.digest for e in in_scope for step in e.steps} | {e.root_digest for e in in_scope}
 
     snapshots: dict[str, AnalysisSnapshot] = {}
@@ -847,6 +840,16 @@ def build_dataset(
         sorted(
             (_pseudonymous(r, pseudonyms) for r in labels.export_trajectory_reviews(use) if r.snapshot in snapshots),
             key=lambda r: (r.snapshot, r.created_at_utc, r.submission_id),
+        )
+    )
+    review_sessions = tuple(
+        sorted(
+            (
+                s.model_copy(update={"principal_id": pseudonyms(s.principal_id)})
+                for s in labels.export_sessions(use)
+                if s.timing.snapshot in snapshots
+            ),
+            key=lambda s: (s.timing.snapshot, s.principal_id, s.timing.review_id),
         )
     )
 
@@ -995,6 +998,7 @@ def build_dataset(
         expectations=tuple(expectations),
         reports=reports,
         trajectory_reviews=trajectory_reviews,
+        review_sessions=review_sessions,
     )
 
 
@@ -1013,6 +1017,7 @@ def write_dataset(dataset: Dataset, out_dir: Path) -> DatasetManifest:
         "step_feedback.jsonl": dataset.step_feedback,
         "judge_inputs.jsonl": dataset.judge_inputs,
         "trajectory_reviews.jsonl": dataset.trajectory_reviews,
+        "review_sessions.jsonl": dataset.review_sessions,
     }
     if dataset.manifest.scope == "private":
         rows = {**rows, "expectations.jsonl": dataset.expectations, "reports.jsonl": dataset.reports}
@@ -1150,6 +1155,17 @@ def validate_dataset(out_dir: Path, schemas: Mapping[str, Mapping[str, Any]], ca
                 problems.append(f"{name}:{number}: snapshot {row['snapshot']} is not in snapshots.jsonl")
             if not pseudonym.fullmatch(str(row.get("rater", {}).get("principal_id", ""))):
                 problems.append(f"{name}:{number}: rater id is not a pseudonym")
+    sessions_seen = set()
+    for number, row in enumerate(parsed.get("review_sessions.jsonl", ()), start=1):
+        timing = row.get("timing") or {}
+        if timing.get("snapshot") not in snapshot_digests:
+            problems.append(f"review_sessions.jsonl:{number}: snapshot {timing.get('snapshot')} is not in snapshots.jsonl")
+        if not pseudonym.fullmatch(str(row.get("principal_id", ""))):
+            problems.append(f"review_sessions.jsonl:{number}: rater id is not a pseudonym")
+        key = (row.get("principal_id"), timing.get("review_id"))
+        if key in sessions_seen:
+            problems.append(f"review_sessions.jsonl:{number}: a second row for one rater's review_id")
+        sessions_seen.add(key)
     kinds = {
         hashlib.sha256(json.dumps(row, sort_keys=True, separators=(",", ":")).encode() + b"\n").hexdigest(): row.get("kind")
         for row in parsed.get("snapshots.jsonl", ())

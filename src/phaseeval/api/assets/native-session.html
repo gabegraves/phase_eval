@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opening native view · PhaseEval</title>
+<main>
+  <h1>Opening native view</h1>
+  <p id="status" role="status">Restoring your local sign-in…</p>
+  <p><a href="/workbench">Return to PhaseEval</a></p>
+</main>
+<script>
+(async () => {
+  const status = document.getElementById('status');
+  const key = 'phaseeval-native-sign-in:' + location.pathname + location.search;
+  try {
+    const previous = Number(sessionStorage.getItem(key));
+    if (previous && Date.now() - previous < 30000) throw new Error('retry');
+    sessionStorage.setItem(key, String(Date.now()));
+    const response = await fetch('/api/launcher/user-session', {
+      credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error('sign-in');
+    location.reload();
+  } catch {
+    status.textContent = 'Local sign-in could not be restored. Open PhaseEval to sign in, then reopen this view.';
+  }
+})();
+</script>
+</html>

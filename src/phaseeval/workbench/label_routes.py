@@ -1,5 +1,6 @@
-"""HTTP routes for snapshots, rubric labels, peak calls, sign-offs, reveal, step feedback and
-permission records (R29, R32, R33, N8). Thin: authenticate, call the LabelStore, map errors.
+"""HTTP routes for snapshots, rubric labels, peak calls, sign-offs, reveal, step feedback,
+permission records and review timing sessions (R29, R32, R33, N8). Thin: authenticate, call
+the LabelStore, map errors.
 
 Target path: src/phaseeval/workbench/label_routes.py (public), mounted under /api/attempts. Every
 route depends on the attempt routes' bearer authentication; an unauthenticated call is refused.
@@ -14,7 +15,7 @@ from collections.abc import Callable
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from pydantic import Field, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 
 from phaseeval.api.auth import Principal
 from phaseeval.api.routes.attempts import Store, authenticate_principal
@@ -28,9 +29,12 @@ from .labels import (
     StepFeedbackRequest,
     TrajectoryReviewRequest,
 )
-from .model import AttemptRef, Digest, Record, SafeID
+from .model import AttemptRef, Digest, Record, ReviewTiming, SafeID
 from .snapshot import SnapshotKind
 from . import snapshot as snapshots
+from . import c5
+from . import agent_labels
+from .review_sessions import MAX_SEGMENTS, ActiveSegment, ReviewSession
 from .store import CustodyError, WorkbenchStore
 
 router = APIRouter(prefix="/api/attempts", tags=["labels"])
@@ -56,6 +60,7 @@ def get_label_store(request: Request) -> LabelStore:
 Labels = Annotated[LabelStore, Depends(get_label_store)]
 Authenticated = Annotated[Principal, Depends(authenticate_principal)]
 JsonBody = Annotated[dict[str, Any], Body()]
+_SEGMENTS = TypeAdapter(Annotated[tuple[ActiveSegment, ...], Field(max_length=MAX_SEGMENTS)])
 
 
 def _call[R](function: Callable[..., R], /, *args: Any) -> R:
@@ -117,6 +122,11 @@ def post_signoff(digest: str, body: JsonBody, labels: Labels, principal: Authent
     return _json(_call(labels.sign_off, principal, _with_snapshot(SignOffRequest, digest, body)))
 
 
+@router.get("/snapshots/{digest}/agent-review")
+def get_agent_review(digest: str, labels: Labels, principal: Authenticated) -> Any:
+    return _call(agent_labels.view, labels, principal, digest)
+
+
 @router.get("/roots/{root}/reveal-state")
 def get_reveal_state(root: str, labels: Labels, principal: Authenticated) -> Any:
     return _json(_call(labels.reveal_state, principal, root))
@@ -149,10 +159,58 @@ def get_trajectory_review(digest: str, store: Store, labels: Labels, principal: 
     limits = ["Recorded observations are historical evidence; retained context after compaction may be unknown."]
     if not trace:
         limits.append("No recorded conversation is available. Defer unless the record supports the judgment.")
-    return {"snapshot": digest, "protocol_version": "xrd-method-v1", "trace": trace,
+    diagnostic = _call(c5.view, labels, principal, digest) if labels.snapshot(principal, digest).kind == "agent_answer" else None
+    return {"snapshot": digest, "protocol_version": "xrd-method-v1", "trace": trace, "c5": diagnostic,
             "reviews": _json(reviews), "limitations": limits}
 
 
 @router.post("/snapshots/{digest}/trajectory-review", status_code=201)
 def post_trajectory_review(digest: str, body: JsonBody, labels: Labels, principal: Authenticated) -> Any:
     return _json(_call(labels.review_trajectory, principal, _with_snapshot(TrajectoryReviewRequest, digest, body)))
+
+
+@router.post("/snapshots/{digest}/review-session")
+def post_review_session(digest: str, body: JsonBody, labels: Labels, principal: Authenticated) -> Any:
+    """A review timing checkpoint, separate from every judgment (review_sessions). Answers with
+    the saved session, which is unchanged when the checkpoint adds no active time. An optional
+    `segments` list holds the active intervals; it is not part of the timing copied onto records."""
+    timing = dict(body)
+    segments = _call(_SEGMENTS.validate_python, timing.pop("segments")) if "segments" in timing else None
+    session = _call(labels.checkpoint, principal, _with_snapshot(ReviewTiming, digest, timing), segments)
+    return _with_segments(labels, principal, session)
+
+
+@router.get("/snapshots/{digest}/review-session")
+def get_review_session(digest: str, labels: Labels, principal: Authenticated) -> Any:
+    """This rater's own sessions on the snapshot, each with its active segments."""
+    return [_with_segments(labels, principal, s) for s in _call(labels.own_sessions, principal, digest)]
+
+
+def _with_segments(labels: LabelStore, principal: Principal, session: ReviewSession) -> dict[str, Any]:
+    found = _call(labels.own_segments, principal, session)
+    return session.model_dump(mode="json") | {"segments": [s.model_dump(mode="json") for s in found]}
+
+
+@router.get("/snapshots/{digest}/c5")
+def get_c5(digest: str, labels: Labels, principal: Authenticated) -> Any:
+    return _call(c5.view, labels, principal, digest)
+
+
+@router.post("/snapshots/{digest}/c5", status_code=201)
+def post_c5(digest: str, body: c5.ReviewRequest, labels: Labels, principal: Authenticated) -> Any:
+    return _call(c5.save, labels, principal, digest, body)
+
+
+@router.post("/snapshots/{digest}/c5/prepare")
+def prepare_c5(digest: str, labels: Labels, principal: Authenticated) -> Any:
+    return _call(c5.prepare, labels, principal, digest)
+
+
+@router.post("/snapshots/{digest}/c5/model", status_code=201)
+def import_c5(digest: str, body: c5.ModelRequest, labels: Labels, principal: Authenticated) -> Any:
+    return _call(c5.submit_model, labels, principal, digest, body)
+
+
+@router.get("/snapshots/{digest}/c5/calibration")
+def get_c5_calibration(digest: str, labels: Labels, principal: Authenticated) -> Any:
+    return _call(c5.calibration, labels, principal, digest)

@@ -1,0 +1,1136 @@
+{
+  "$defs": {
+    "AgentConclusions": {
+      "additionalProperties": false,
+      "properties": {
+        "attempt": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Attempt",
+          "type": "string"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "maxItems": 200,
+          "minItems": 1,
+          "title": "Claims",
+          "type": "array"
+        },
+        "summary": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "unresolved": {
+          "default": [],
+          "items": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Unresolved",
+          "type": "array"
+        },
+        "kind": {
+          "const": "agent_conclusions",
+          "title": "Kind",
+          "type": "string"
+        },
+        "result_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Sha256",
+          "type": "string"
+        },
+        "tool_call_id": {
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "submitted_at_utc": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+          "title": "Submitted At Utc",
+          "type": "string"
+        },
+        "review": {
+          "title": "Review",
+          "type": "string"
+        }
+      },
+      "required": [
+        "attempt",
+        "claims",
+        "summary",
+        "kind",
+        "result_sha256",
+        "tool_call_id",
+        "submitted_at_utc",
+        "review"
+      ],
+      "title": "AgentConclusions",
+      "type": "object"
+    },
+    "AgentStep": {
+      "additionalProperties": false,
+      "properties": {
+        "step_id": {
+          "minimum": 1,
+          "title": "Step Id",
+          "type": "integer"
+        },
+        "source": {
+          "const": "agent",
+          "title": "Source",
+          "type": "string"
+        },
+        "timestamp": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "items": {
+            "$ref": "#/$defs/ToolCall"
+          },
+          "title": "Tool Calls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "step_id",
+        "source",
+        "timestamp",
+        "message",
+        "turn",
+        "tool_calls"
+      ],
+      "title": "AgentStep",
+      "type": "object"
+    },
+    "Budget": {
+      "additionalProperties": false,
+      "description": "Bounds of one run. Defaults are software starting values, not tuned limits.",
+      "properties": {
+        "max_turns": {
+          "default": 16,
+          "maximum": 40,
+          "minimum": 1,
+          "title": "Max Turns",
+          "type": "integer"
+        },
+        "max_tool_calls": {
+          "default": 40,
+          "maximum": 120,
+          "minimum": 1,
+          "title": "Max Tool Calls",
+          "type": "integer"
+        },
+        "max_seconds": {
+          "default": 1200,
+          "maximum": 3600,
+          "minimum": 60,
+          "title": "Max Seconds",
+          "type": "integer"
+        },
+        "request_timeout_seconds": {
+          "default": 300,
+          "maximum": 900,
+          "minimum": 10,
+          "title": "Request Timeout Seconds",
+          "type": "integer"
+        },
+        "max_output_tokens": {
+          "default": 6144,
+          "maximum": 16384,
+          "minimum": 256,
+          "title": "Max Output Tokens",
+          "type": "integer"
+        },
+        "max_context_chars": {
+          "default": 160000,
+          "maximum": 400000,
+          "minimum": 10000,
+          "title": "Max Context Chars",
+          "type": "integer"
+        }
+      },
+      "title": "Budget",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "pattern": "^(phase:[A-Za-z0-9][A-Za-z0-9._-]{0,63}|peak:[1-9][0-9]{0,4})$",
+          "title": "Target",
+          "type": "string"
+        },
+        "call": {
+          "enum": [
+            "supported",
+            "not_supported",
+            "assigned",
+            "unresolved",
+            "not_a_reflection",
+            "cannot_assess"
+          ],
+          "title": "Call",
+          "type": "string"
+        },
+        "assigned_to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assigned To"
+        },
+        "reason": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "call",
+        "reason"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Decoding": {
+      "additionalProperties": false,
+      "properties": {
+        "temperature": {
+          "title": "Temperature",
+          "type": "number"
+        },
+        "top_p": {
+          "title": "Top P",
+          "type": "number"
+        },
+        "max_tokens": {
+          "title": "Max Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "temperature",
+        "top_p",
+        "max_tokens"
+      ],
+      "title": "Decoding",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "MessageStep": {
+      "additionalProperties": false,
+      "properties": {
+        "step_id": {
+          "minimum": 1,
+          "title": "Step Id",
+          "type": "integer"
+        },
+        "source": {
+          "enum": [
+            "system",
+            "user",
+            "harness"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "timestamp": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+          "title": "Timestamp",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step_id",
+        "source",
+        "timestamp",
+        "message"
+      ],
+      "title": "MessageStep",
+      "type": "object"
+    },
+    "OwnerAction": {
+      "additionalProperties": false,
+      "description": "The owner's start or stop with the review timing it carried (absent on runs recorded before timing).",
+      "properties": {
+        "action": {
+          "enum": [
+            "start",
+            "stop"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "at_utc": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+          "title": "At Utc",
+          "type": "string"
+        },
+        "principal_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Principal Id",
+          "type": "string"
+        },
+        "measurement": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Measurement",
+          "type": "string"
+        },
+        "review_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Review Id"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReviewTiming"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "action",
+        "at_utc",
+        "principal_id",
+        "measurement",
+        "review_id",
+        "timing"
+      ],
+      "title": "OwnerAction",
+      "type": "object"
+    },
+    "ProviderCall": {
+      "additionalProperties": false,
+      "properties": {
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        },
+        "request_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Request Sha256",
+          "type": "string"
+        },
+        "messages": {
+          "minimum": 0,
+          "title": "Messages",
+          "type": "integer"
+        },
+        "started_at_utc": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+          "title": "Started At Utc",
+          "type": "string"
+        },
+        "ended_at_utc": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At Utc"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Seconds"
+        },
+        "finish_reason": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "response_id": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "served_model": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Usage"
+        },
+        "reasoning_chars_not_stored": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reasoning Chars Not Stored"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Error"
+        }
+      },
+      "required": [
+        "turn",
+        "request_sha256",
+        "messages",
+        "started_at_utc",
+        "ended_at_utc",
+        "seconds",
+        "finish_reason",
+        "response_id",
+        "served_model",
+        "usage",
+        "reasoning_chars_not_stored",
+        "error"
+      ],
+      "title": "ProviderCall",
+      "type": "object"
+    },
+    "ReviewTiming": {
+      "additionalProperties": false,
+      "description": "The browser's cumulative activity estimate for one review session of one snapshot (or\nGIWAXS packet), copied onto each expert record saved during it. Cumulative within review_id,\nnever a per-record duration, so a summary takes one value per review_id and principal and\nnever sums the copies. Client-reported, not verified labor; the record's own created_at_utc\nstays the server's time. Active time counts only while the loaded review is visible and\nfocused and the last pointer, key, scroll or focus event is under idle_timeout_seconds old.",
+      "properties": {
+        "schema_version": {
+          "const": "review-timing.v1",
+          "default": "review-timing.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "review_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Review Id",
+          "type": "string"
+        },
+        "snapshot": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Snapshot",
+          "type": "string"
+        },
+        "started_at_utc": {
+          "format": "date-time",
+          "title": "Started At Utc",
+          "type": "string"
+        },
+        "ended_at_utc": {
+          "format": "date-time",
+          "title": "Ended At Utc",
+          "type": "string"
+        },
+        "active_seconds": {
+          "minimum": 0,
+          "title": "Active Seconds",
+          "type": "number"
+        },
+        "method": {
+          "const": "foreground-idle-v1",
+          "default": "foreground-idle-v1",
+          "title": "Method",
+          "type": "string"
+        },
+        "idle_timeout_seconds": {
+          "const": 120,
+          "default": 120,
+          "title": "Idle Timeout Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "review_id",
+        "snapshot",
+        "started_at_utc",
+        "ended_at_utc",
+        "active_seconds"
+      ],
+      "title": "ReviewTiming",
+      "type": "object"
+    },
+    "RunConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "harness": {
+          "const": "phaseeval.gixrd_agent",
+          "title": "Harness",
+          "type": "string"
+        },
+        "harness_version": {
+          "title": "Harness Version",
+          "type": "string"
+        },
+        "harness_source_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Harness Source Sha256",
+          "type": "string"
+        },
+        "source_commit": {
+          "title": "Source Commit",
+          "type": "string"
+        },
+        "analyzer": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Analyzer",
+          "type": "object"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "endpoint": {
+          "title": "Endpoint",
+          "type": "string"
+        },
+        "served_model": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ServedModel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decoding": {
+          "$ref": "#/$defs/Decoding"
+        },
+        "budget": {
+          "$ref": "#/$defs/Budget"
+        },
+        "task": {
+          "title": "Task",
+          "type": "string"
+        },
+        "task_source": {
+          "enum": [
+            "measurement question",
+            "owner edit"
+          ],
+          "title": "Task Source",
+          "type": "string"
+        },
+        "system_prompt": {
+          "title": "System Prompt",
+          "type": "string"
+        },
+        "system_prompt_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "System Prompt Sha256",
+          "type": "string"
+        },
+        "tools": {
+          "items": {
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            },
+            "type": "object"
+          },
+          "title": "Tools",
+          "type": "array"
+        },
+        "tools_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Tools Sha256",
+          "type": "string"
+        },
+        "reasoning": {
+          "title": "Reasoning",
+          "type": "string"
+        },
+        "native_tracking": {
+          "title": "Native Tracking",
+          "type": "string"
+        }
+      },
+      "required": [
+        "harness",
+        "harness_version",
+        "harness_source_sha256",
+        "source_commit",
+        "analyzer",
+        "model",
+        "endpoint",
+        "served_model",
+        "decoding",
+        "budget",
+        "task",
+        "task_source",
+        "system_prompt",
+        "system_prompt_sha256",
+        "tools",
+        "tools_sha256",
+        "reasoning",
+        "native_tracking"
+      ],
+      "title": "RunConfig",
+      "type": "object"
+    },
+    "RunCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "turns": {
+          "minimum": 0,
+          "title": "Turns",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "minimum": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "turns",
+        "tool_calls"
+      ],
+      "title": "RunCounts",
+      "type": "object"
+    },
+    "RunInputs": {
+      "additionalProperties": false,
+      "properties": {
+        "measurement_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Measurement Sha256",
+          "type": "string"
+        },
+        "original_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Original Sha256",
+          "type": "string"
+        },
+        "profile_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Profile Sha256",
+          "type": "string"
+        },
+        "references_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "References Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "measurement_sha256",
+        "original_sha256",
+        "profile_sha256",
+        "references_sha256"
+      ],
+      "title": "RunInputs",
+      "type": "object"
+    },
+    "RunUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "prompt_tokens": {
+          "minimum": 0,
+          "title": "Prompt Tokens",
+          "type": "integer"
+        },
+        "completion_tokens": {
+          "minimum": 0,
+          "title": "Completion Tokens",
+          "type": "integer"
+        },
+        "complete": {
+          "title": "Complete",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "prompt_tokens",
+        "completion_tokens",
+        "complete"
+      ],
+      "title": "RunUsage",
+      "type": "object"
+    },
+    "ServedModel": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "root_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Root Name"
+        },
+        "max_model_len": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Model Len"
+        },
+        "owned_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Owned By"
+        }
+      },
+      "required": [
+        "id",
+        "root_name",
+        "max_model_len",
+        "owned_by"
+      ],
+      "title": "ServedModel",
+      "type": "object"
+    },
+    "ToolCall": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "minimum": 1,
+          "title": "Index",
+          "type": "integer"
+        },
+        "turn": {
+          "minimum": 1,
+          "title": "Turn",
+          "type": "integer"
+        },
+        "tool_call_id": {
+          "title": "Tool Call Id",
+          "type": "string"
+        },
+        "function_name": {
+          "title": "Function Name",
+          "type": "string"
+        },
+        "arguments_raw": {
+          "title": "Arguments Raw",
+          "type": "string"
+        },
+        "arguments": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Arguments"
+        },
+        "started_at_utc": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Started At Utc"
+        },
+        "ended_at_utc": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Ended At Utc"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "enum": [
+                "success",
+                "rejected",
+                "failure",
+                "not_executed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Outcome"
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Observation"
+        },
+        "attempt": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attempt"
+        }
+      },
+      "required": [
+        "index",
+        "turn",
+        "tool_call_id",
+        "function_name",
+        "arguments_raw",
+        "arguments",
+        "started_at_utc",
+        "ended_at_utc",
+        "outcome",
+        "observation",
+        "attempt"
+      ],
+      "title": "ToolCall",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One local-model agent run as downloaded: development use only, grants no data use.",
+  "properties": {
+    "schema_version": {
+      "const": "gixrd-agent-run.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "run_id": {
+      "pattern": "^run-[0-9a-f]{12}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "measurement": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Measurement",
+      "type": "string"
+    },
+    "request_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "title": "Request Id",
+      "type": "string"
+    },
+    "request_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Request Sha256",
+      "type": "string"
+    },
+    "purpose": {
+      "const": "development",
+      "title": "Purpose",
+      "type": "string"
+    },
+    "purpose_note": {
+      "title": "Purpose Note",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled",
+        "interrupted"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "ending": {
+      "anyOf": [
+        {
+          "enum": [
+            "submitted",
+            "no_submission",
+            "budget_exhausted",
+            "provider_error",
+            "tool_error",
+            "harness_error",
+            "stopped_by_owner",
+            "interrupted"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Ending"
+    },
+    "detail": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Detail"
+    },
+    "created_at_utc": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+      "title": "Created At Utc",
+      "type": "string"
+    },
+    "started_at_utc": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Started At Utc"
+    },
+    "ended_at_utc": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Ended At Utc"
+    },
+    "updated_at_utc": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+      "title": "Updated At Utc",
+      "type": "string"
+    },
+    "stop_requested_at_utc": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?\\+00:00$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Stop Requested At Utc"
+    },
+    "started_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "title": "Started By",
+      "type": "string"
+    },
+    "agent_principal_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "title": "Agent Principal Id",
+      "type": "string"
+    },
+    "config": {
+      "$ref": "#/$defs/RunConfig"
+    },
+    "inputs": {
+      "$ref": "#/$defs/RunInputs"
+    },
+    "model_reads": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Model Reads",
+      "type": "array"
+    },
+    "model_never_reads": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Model Never Reads",
+      "type": "array"
+    },
+    "owner_actions": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/OwnerAction"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Owner Actions"
+    },
+    "steps": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "agent": "#/$defs/AgentStep",
+            "harness": "#/$defs/MessageStep",
+            "system": "#/$defs/MessageStep",
+            "user": "#/$defs/MessageStep"
+          },
+          "propertyName": "source"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/MessageStep"
+          },
+          {
+            "$ref": "#/$defs/AgentStep"
+          }
+        ]
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "provider_calls": {
+      "items": {
+        "$ref": "#/$defs/ProviderCall"
+      },
+      "title": "Provider Calls",
+      "type": "array"
+    },
+    "attempts": {
+      "items": {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "title": "Attempts",
+      "type": "array"
+    },
+    "submission": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AgentConclusions"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "counts": {
+      "$ref": "#/$defs/RunCounts"
+    },
+    "usage": {
+      "$ref": "#/$defs/RunUsage"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "measurement",
+    "request_id",
+    "request_sha256",
+    "purpose",
+    "purpose_note",
+    "status",
+    "ending",
+    "detail",
+    "created_at_utc",
+    "started_at_utc",
+    "ended_at_utc",
+    "updated_at_utc",
+    "stop_requested_at_utc",
+    "started_by",
+    "agent_principal_id",
+    "config",
+    "inputs",
+    "model_reads",
+    "model_never_reads",
+    "steps",
+    "provider_calls",
+    "attempts",
+    "submission",
+    "counts",
+    "usage"
+  ],
+  "title": "AgentRunExport",
+  "type": "object"
+}

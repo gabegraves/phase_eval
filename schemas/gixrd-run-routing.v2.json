@@ -1,0 +1,499 @@
+{
+  "$defs": {
+    "Assessment": {
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "defer"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Note",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "description": "Supporting observations strictly before the earliest_error turn; do not cite the error itself here.",
+          "items": {
+            "$ref": "#/$defs/EventRef"
+          },
+          "maxItems": 100,
+          "title": "Evidence",
+          "type": "array"
+        },
+        "earliest_error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The agent turn containing the first material error."
+        },
+        "observed_repair": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EventRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A later agent turn containing an actual observed repair, not proposed advice."
+        },
+        "repair_status": {
+          "default": "not_applicable",
+          "enum": [
+            "not_applicable",
+            "repaired",
+            "unrepaired",
+            "unknown"
+          ],
+          "title": "Repair Status",
+          "type": "string"
+        },
+        "proposed_repair": {
+          "default": "",
+          "maxLength": 4000,
+          "title": "Proposed Repair",
+          "type": "string"
+        },
+        "issue": {
+          "description": "Use none for a supported pass/fail with no unresolved question. science_question/novelty is only a specific unresolved decision needing expert knowledge or absent evidence.",
+          "enum": [
+            "none",
+            "mechanical",
+            "missing_observation",
+            "science_question",
+            "novelty"
+          ],
+          "title": "Issue",
+          "type": "string"
+        },
+        "question": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For science_question/novelty, the specific unresolved scientific decision. Never merely repeat a rubric question already answered by note.",
+          "title": "Question"
+        }
+      },
+      "required": [
+        "verdict",
+        "note",
+        "issue"
+      ],
+      "title": "Assessment",
+      "type": "object"
+    },
+    "EventRef": {
+      "additionalProperties": false,
+      "properties": {
+        "turn_index": {
+          "minimum": 0,
+          "title": "Turn Index",
+          "type": "integer"
+        },
+        "call_index": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Call Index"
+        }
+      },
+      "required": [
+        "turn_index"
+      ],
+      "title": "EventRef",
+      "type": "object"
+    },
+    "GixrdRoutingPolicy": {
+      "additionalProperties": false,
+      "description": "The assisted-review policy shape for GIXRD runs. Any field change is a new version, and\npackets of another version stop counting. The audit rate is an operational sample size, not a\nmeasured safety threshold. The audit seed is v1's, so a run keeps its audit draw.",
+      "properties": {
+        "schema_version": {
+          "const": "gixrd-routing-policy.v2",
+          "default": "gixrd-routing-policy.v2",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "version": {
+          "const": "gixrd-hindsight-independent-panel-v2",
+          "default": "gixrd-hindsight-independent-panel-v2",
+          "title": "Version",
+          "type": "string"
+        },
+        "audit_rate": {
+          "default": 0.1,
+          "title": "Audit Rate",
+          "type": "number"
+        },
+        "audit_seed": {
+          "default": "gixrd-routing-v1",
+          "title": "Audit Seed",
+          "type": "string"
+        },
+        "rules": {
+          "default": [
+            "run_queued_or_running:pending",
+            "run_provider_harness_tool_error_or_interrupted:engineering",
+            "unrecognized_run_state:pending",
+            "no_current_valid_assessment:pending",
+            "panel_incomplete:pending",
+            "any_judge_mechanical:needs_expert",
+            "any_judge_question_novelty_or_missing_observation:needs_expert",
+            "any_judge_defer:needs_expert",
+            "verdict_error_or_repair_disagreement:needs_expert",
+            "panel_agrees_fail:needs_expert",
+            "panel_agrees_pass_and_audit_drawn:audit",
+            "panel_agrees_pass:model_approved",
+            "judges_answer_one_packet_independently",
+            "judges_differ_from_actor_and_each_other",
+            "audit_key:measurement/run_id"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "panel": {
+          "default": [
+            {
+              "key": "opus",
+              "provider": "claude_code_subscription",
+              "model": "claude-opus-5-5"
+            },
+            {
+              "key": "astra",
+              "provider": "codex_chatgpt_subscription",
+              "model": "gpt-6-astra"
+            }
+          ],
+          "items": {
+            "$ref": "#/$defs/PanelJudge"
+          },
+          "title": "Panel",
+          "type": "array"
+        },
+        "calibrated": {
+          "const": false,
+          "default": false,
+          "title": "Calibrated",
+          "type": "boolean"
+        }
+      },
+      "title": "GixrdRoutingPolicy",
+      "type": "object"
+    },
+    "Judge": {
+      "additionalProperties": false,
+      "description": "One panel judge's assessment as it routes. Model output, never an expert label.",
+      "properties": {
+        "judge": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Judge",
+          "type": "string"
+        },
+        "proposal": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Proposal",
+          "type": "string"
+        },
+        "execution": {
+          "$ref": "#/$defs/JudgeExecution"
+        },
+        "assessment": {
+          "$ref": "#/$defs/Assessment"
+        },
+        "error_calls": {
+          "items": {
+            "pattern": "^\\d+\\.\\d+$",
+            "type": "string"
+          },
+          "title": "Error Calls",
+          "type": "array"
+        },
+        "repair_calls": {
+          "items": {
+            "pattern": "^\\d+\\.\\d+$",
+            "type": "string"
+          },
+          "title": "Repair Calls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "judge",
+        "proposal",
+        "execution",
+        "assessment",
+        "error_calls",
+        "repair_calls"
+      ],
+      "title": "Judge",
+      "type": "object"
+    },
+    "JudgeExecution": {
+      "additionalProperties": false,
+      "description": "subscription_cli: PhaseEval ran the judge CLI itself on the frozen packet (gixrd_judges.py).\nThe shared ModelExecution of the powder-XRD and C5 records stays unchanged.",
+      "properties": {
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "context": {
+          "enum": [
+            "fresh_packet",
+            "inherited_context",
+            "unknown"
+          ],
+          "title": "Context",
+          "type": "string"
+        },
+        "provenance": {
+          "enum": [
+            "operator_attested_import",
+            "subscription_cli"
+          ],
+          "title": "Provenance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "run_id",
+        "context",
+        "provenance"
+      ],
+      "title": "JudgeExecution",
+      "type": "object"
+    },
+    "PanelJudge": {
+      "additionalProperties": false,
+      "description": "One judge of the panel: its answer slot, the subscription that runs it, and the exact model\nidentity an answer must carry to count.",
+      "properties": {
+        "key": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Key",
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "claude_code_subscription",
+            "codex_chatgpt_subscription"
+          ],
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "provider",
+        "model"
+      ],
+      "title": "PanelJudge",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Where one exact run version waits, and the machine evidence that put it there.",
+  "properties": {
+    "schema_version": {
+      "const": "gixrd-run-routing.v2",
+      "default": "gixrd-run-routing.v2",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "measurement": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Measurement",
+      "type": "string"
+    },
+    "run_id": {
+      "pattern": "^run-[0-9a-f]{12}$",
+      "title": "Run Id",
+      "type": "string"
+    },
+    "run_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Run Sha256",
+      "type": "string"
+    },
+    "run_status": {
+      "title": "Run Status",
+      "type": "string"
+    },
+    "policy": {
+      "$ref": "#/$defs/GixrdRoutingPolicy"
+    },
+    "policy_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Policy Sha256",
+      "type": "string"
+    },
+    "route": {
+      "enum": [
+        "needs_expert",
+        "audit",
+        "pending",
+        "engineering",
+        "model_approved"
+      ],
+      "title": "Route",
+      "type": "string"
+    },
+    "reason_code": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "title": "Reason Code",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "packet": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Packet"
+    },
+    "judges": {
+      "items": {
+        "$ref": "#/$defs/Judge"
+      },
+      "title": "Judges",
+      "type": "array"
+    },
+    "missing_judges": {
+      "items": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+        "type": "string"
+      },
+      "title": "Missing Judges",
+      "type": "array"
+    },
+    "flagged_calls": {
+      "items": {
+        "pattern": "^\\d+\\.\\d+$",
+        "type": "string"
+      },
+      "title": "Flagged Calls",
+      "type": "array"
+    },
+    "audit_invited": {
+      "title": "Audit Invited",
+      "type": "boolean"
+    },
+    "stale_packets": {
+      "minimum": 0,
+      "title": "Stale Packets",
+      "type": "integer"
+    },
+    "invalid": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Invalid"
+    },
+    "calibrated": {
+      "const": false,
+      "default": false,
+      "title": "Calibrated",
+      "type": "boolean"
+    },
+    "scientific_acceptance": {
+      "const": false,
+      "default": false,
+      "title": "Scientific Acceptance",
+      "type": "boolean"
+    },
+    "data_use": {
+      "const": "none granted",
+      "default": "none granted",
+      "title": "Data Use",
+      "type": "string"
+    },
+    "evaluation_approved": {
+      "const": false,
+      "default": false,
+      "title": "Evaluation Approved",
+      "type": "boolean"
+    },
+    "training_approved": {
+      "const": false,
+      "default": false,
+      "title": "Training Approved",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "measurement",
+    "run_id",
+    "run_sha256",
+    "run_status",
+    "policy",
+    "policy_sha256",
+    "route",
+    "reason_code",
+    "reason",
+    "packet",
+    "judges",
+    "missing_judges",
+    "flagged_calls",
+    "audit_invited",
+    "stale_packets",
+    "invalid"
+  ],
+  "title": "RoutingRecord",
+  "type": "object"
+}

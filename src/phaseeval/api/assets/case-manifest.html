@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case manifest sign-off · PhaseEval</title>
+<script>try{const t=localStorage.getItem("phaseeval.theme");document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
+<link rel="stylesheet" href="/workbench/assets/workbench.css">
+<style>
+.manifest {max-width:1200px;margin:auto} .manifest h1 {font-size:25px;margin:20px 0 8px} .manifest p {line-height:1.6}
+.manifest .body {padding:16px} .manifest .panel {margin:16px 0} .manifest .scroll {overflow-x:auto}
+.manifest table {width:100%;border-collapse:collapse;min-width:650px} .manifest th,.manifest td {padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.manifest th {font-size:12px} .manifest td.num,.manifest th.num {text-align:right}
+.manifest .hold {padding:12px 16px;background:var(--hold-soft);border-left:3px solid var(--hold);margin:16px 0}
+.manifest .stamp {font-size:12px;overflow-wrap:anywhere;color:var(--ink-3)} .manifest .ids {display:block;margin-top:4px;font-size:12px;color:var(--ink-3)}
+.manifest .pass {color:var(--pass);font-weight:600} .manifest .fail {color:var(--no);font-weight:600}
+.manifest .error {color:var(--no)} .manifest .saved {color:var(--pass)} .manifest .session {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.manifest fieldset.use {border:1px solid var(--line);border-radius:8px;margin:12px 0;padding:12px 16px} .manifest fieldset.use legend {font-weight:600;padding:0 6px}
+.manifest .choice {display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 10px} .manifest .choice label {display:flex;gap:8px;align-items:center;min-height:40px}
+.manifest textarea {width:100%;box-sizing:border-box;min-height:70px;padding:10px;font:inherit}
+.manifest .check {display:flex;gap:10px;align-items:flex-start;line-height:1.5;margin:15px 0} .manifest .check input {margin-top:4px}
+.manifest ul.questions {padding-left:20px} .manifest ul.questions li {margin:8px 0;line-height:1.5}
+.manifest dl.kv {display:grid;grid-template-columns:200px minmax(0,1fr);gap:6px 18px;margin:0} .manifest dl.kv dd {margin:0;overflow-wrap:anywhere}
+.manifest .actions {display:flex;gap:10px;flex-wrap:wrap;margin:14px 0} .manifest select {max-width:100%} .manifest [hidden] {display:none}
+@media(max-width:650px){.manifest th,.manifest td{padding:8px}.manifest dl.kv{grid-template-columns:1fr;gap:0}.manifest dl.kv dd{margin-bottom:8px}}
+</style>
+</head>
+<body><div class="wrap manifest">
+<header class="topbar"><span class="logo"><img class="logo-mark" src="/workbench/assets/phaseeval-mark.svg" alt="" width="50" height="22">PhaseEval</span><nav class="owner-links" aria-label="Other workflows"><a class="qbtn" href="/data-review">Data review</a><a class="qbtn" href="/data-review/case-manifest" aria-current="page">Case manifest sign-off</a><a class="qbtn" href="/workbench">PXRD review</a><a class="qbtn" href="/scorecard">Scorecard</a></nav><span class="session" id="session"></span></header>
+<p id="status" role="status" aria-live="polite"></p>
+<label id="picker-label" hidden>Manifest <select id="picker"></select></label>
+<main id="content"></main>
+</div>
+<script src="/workbench/assets/user-session.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), session=window.PhaseEvalSession;
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const USE_TITLES={holdout_evaluation:'Holdout evaluation',development:'Development',training:'Training data use'};
+const PART_TITLES={holdout:'Holdout',development:'Development',training:'Training'};
+const CHOICES={approve:'Approved',reject:'Rejected'};
+let current=null,saving=false,pending=null,epoch=0;
+async function api(path,body){
+ const r=await session.fetch('/api/attempts/case-manifest'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(r.status===403?'The case manifest sign-off needs the owner session.':typeof e.detail==='string'?e.detail:Array.isArray(e.detail)?e.detail.map(d=>String(d.msg||'').replace(/^Value error, /,'')).join(' '):'Request refused ('+r.status+').');}
+ return r.json();
+}
+function message(text,error=false){$('status').textContent=text;$('status').className=error?'error':'saved';}
+const tally=o=>Object.entries(o||{}).map(([k,v])=>`${esc(k)}: ${v}`).join('<br>');
+function countsHtml(s){
+ const parts=Object.keys(PART_TITLES);
+ const rows=parts.map(p=>{const c=s.counts[p];return `<tr><td><b>${PART_TITLES[p]}</b></td><td class="num">${c.rows}</td><td class="num">${c.chemical_systems}</td><td>${tally(c.category)}</td><td>${tally(c.key_kind)}</td><td>${tally(c.license)}</td><td>${tally(c.context_only_gives_answer)}</td></tr>`;}).join('');
+ const other=Object.entries(s.other_splits).map(([k,v])=>`${v} ${esc(k)}`).join(', ');
+ return `<section class="panel"><h3>Split counts</h3><div class="body"><p>Recounted from the manifest file: ${s.rows} rows${other?`, of which ${other}`:''}.</p>
+ <div class="scroll"><table><thead><tr><th>Part</th><th class="num">Rows</th><th class="num">Chemical systems</th><th>Category</th><th>Key kind</th><th>License</th><th>Context alone names the key phases</th></tr></thead><tbody>${rows}</tbody></table></div></div></section>`;
+}
+function checksHtml(s){
+ const rows=s.checks.map(c=>`<tr><td>${esc(c.title)}</td><td class="${c.status==='PASS'?'pass':'fail'}">${c.status==='PASS'?'Pass':'Fail'}</td><td>${c.count?`${c.count} found: ${esc(c.examples.join(', '))}${c.count>c.examples.length?' …':''}`:'None found'}</td></tr>`).join('');
+ return `<section class="panel"><h3>Rule checks</h3><div class="body"><p>Recounted from the manifest file. A chemical system is the element set of the row (the manifest leaves out H, C and N).</p>
+ <div class="scroll"><table><thead><tr><th>Rule</th><th>Result</th><th>Rows that break it</th></tr></thead><tbody>${rows}</tbody></table></div></div></section>`;
+}
+function exposureText(r){
+ return Object.entries(r.model_exposure).map(([k,models])=>`${esc(k)}: ${esc(models.join(', '))}`).join('<br>');
+}
+function holdoutHtml(s){
+ const rows=s.holdout.map(r=>`<tr><td><b>${esc(r.sample)}</b><span class="ids mono">${esc(r.case_id)} · ${esc(r.chemical_system)}</span></td><td>${esc(r.category.replaceAll('_',' '))}</td><td>${esc(r.key_kind)}${r.score==null||/score/.test(r.key_kind)?'':` <span class="stamp">human score ${esc(r.score)}</span>`}</td>
+ <td>Public ${esc(r.public_date)}${r.early_public_exposure?`<br><span class="stamp">Earlier: ${esc(r.early_public_exposure)}</span>`:''}<br><span class="stamp">${exposureText(r)}</span>${r.prior_uses?`<br><span class="stamp">Prior uses: ${esc(r.prior_uses)}</span>`:''}</td>
+ <td>${esc(r.license)}<br><span class="stamp">${esc(r.source)}</span></td></tr>`).join('');
+ return `<section class="panel"><h3>Holdout rows (${s.holdout.length})</h3><div class="body"><p>Each sample by its precursors and firing temperature. This page does not show the reference phases.</p>
+ <div class="scroll"><table><thead><tr><th>Sample</th><th>Category</th><th>Key kind</th><th>Exposure</th><th>License and source</th></tr></thead><tbody>${rows}</tbody></table></div></div></section>`;
+}
+function generatedHtml(s){
+ const rows=(s.generated||[]).map(r=>`<tr><td><b>${esc(r.sample)}</b><span class="ids mono">${esc(r.case_id)} · ${esc(r.chemical_system)}</span>${esc(r.category)} · ${esc(r.split)}</td>
+ <td><details><summary>Generator and seeds</summary><pre>${esc(JSON.stringify({version:r.generator_version,builder:r.generator_builder,code:r.generator_code_sha256,clean_builder:r.clean_builder_sha256,seed:r.seed},null,2))}</pre></details>
+ <details><summary>Instrument and specimen effects</summary><pre>${esc(JSON.stringify({instrument:r.instrument_effects,specimen:r.specimen_effects,displacement_um:r.sample_displacement_um,background:r.background_coefficients,grid_source:r.grid_and_calibration_source},null,2))}</pre></details></td>
+ <td><details><summary>Source structures (${r.source_structures.length})</summary>${r.source_structures.map(x=>`<p>${esc(x.candidate_id)} · COD ${esc(x.cod_id)} · ${esc(x.declared_license)}<br><a href="${esc(x.source_url)}" target="_blank" rel="noopener noreferrer">COD source</a><span class="ids mono">Source SHA-256 ${esc(x.source_sha256)}<br>Candidate SHA-256 ${esc(x.candidate_sha256)}</span></p>`).join('')}</details></td>
+ <td><details><summary>Scan, truth, and key bindings</summary><pre>${esc(JSON.stringify({scan_sha256:r.scan_sha256,truth:r.truth,key:r.key},null,2))}</pre></details></td></tr>`).join('');
+ if(!rows)return '';
+ return `<section class="panel" id="generated-cases"><h3>Generated cases (${s.generated.length})</h3><div class="body"><p>Review each generated sample. Truth contents stay in custody. Data permission does not accept a reward. The v7 recount does not establish current quantitative reward requirements.</p><div class="scroll"><table><thead><tr><th>Sample</th><th>Generation</th><th>CC0 sources</th><th>Exact file bindings</th></tr></thead><tbody>${rows}</tbody></table></div></div></section>`;
+}
+function questionsHtml(p){
+ const items=p.questions.map(q=>`<li><b>${esc(q.question_id)}.</b> ${esc(q.text)}</li>`).join('');
+ return `<section class="panel"><h3>Open questions of the data worker (${p.questions.length})</h3><div class="body">${items?`<ul class="questions">${items}</ul><p class="stamp">Source: ${esc(p.questions_source)}</p>`:'<p>No open questions were installed with this manifest.</p>'}</div></section>`;
+}
+function stateText(last){
+ if(!last)return 'No decision is recorded for this manifest.';
+ const r=last.record;
+ return `Current decision by ${esc(r.decided_by)} at ${esc(r.created_at_utc)}: `+Object.keys(USE_TITLES).map(u=>`${USE_TITLES[u]} ${CHOICES[r[u].decision].toLowerCase()}`).join(', ')+'.';
+}
+function decisionHtml(){
+ const last=current.history.at(-1)?.record;
+ const fields=Object.entries(current.uses).filter(([u])=>!current.summary.generated?.length||u==='training').map(([u,info])=>`<fieldset class="use"><legend>${USE_TITLES[u]} · ${PART_TITLES[info.part]} part, ${current.summary.counts[info.part].rows} rows</legend>
+ <p class="stamp">${esc(info.scope)}</p>
+ <div class="choice" role="radiogroup" aria-label="${USE_TITLES[u]}"><label><input type="radio" name="use-${u}" value="approve"${last?.[u].decision==='approve'?' checked':''}> Approve</label><label><input type="radio" name="use-${u}" value="reject"${last?.[u].decision==='reject'?' checked':''}> Reject</label></div>
+ <label for="note-${u}">Note</label><textarea id="note-${u}" placeholder="Conditions, exclusions or the reason to reject.">${esc(last?.[u].note??'')}</textarea></fieldset>`).join('');
+ const history=current.history.map(x=>`<p>${stateText(x)}</p>`).join('')||'<p>No decision has been recorded.</p>';
+ return `<section class="panel" id="decision"><h3>${current.summary.generated?.length?"Decide training data use":"Decide each use"}</h3><div class="body">
+ <p>${current.summary.generated?.length?"Choose whether to approve training data use.":"Choose approve or reject for each use."} A decision covers this exact manifest only. It is not a scientific judgment of a sample.</p>${fields}
+ <label class="check"><input id="reviewed" type="checkbox"><span>I reviewed this exact manifest (SHA-256 <span class="mono">${esc(current.manifest_sha256)}</span>), its counts, its rule checks and the open questions.</span></label>
+ <div class="actions"><button class="btn" id="save" type="button" aria-describedby="no-launch">Save decision</button></div>
+ <p class="muted" id="no-launch">Saving records a decision only. It starts no evaluation, training or other run.</p>
+ <p><a class="qbtn" href="/data-review/training-signature?manifest=${esc(current.manifest_sha256)}">Approve training and the reward version</a></p>
+ <details><summary>Decision history (${current.history.length})</summary>${history}</details></div></section>`;
+}
+function render(){
+ const {packet:p,summary:s,manifest_sha256:sha}=current;
+ $('content').innerHTML=`<h1>${esc(p.title)}</h1>
+ <div class="hold" id="state"><b>${stateText(current.history.at(-1))}</b> No holdout run and no training starts from this page.</div>
+ <dl class="kv"><dt>Manifest file</dt><dd>${esc(p.manifest_name)}</dd><dt>Manifest SHA-256</dt><dd class="mono">${esc(sha)}</dd><dt>Packet SHA-256</dt><dd class="mono">${esc(current.packet_sha256)}</dd>
+ <dt>Manifest status</dt><dd>${esc(s.status)}</dd>${Object.entries(s.notes).map(([k,v])=>`<dt>${esc(k.replace('_note','').replace(/^./,c=>c.toUpperCase()))} note</dt><dd>${esc(v)}</dd>`).join('')}
+ <dt>Model release days</dt><dd>${Object.entries(s.model_release_days).map(([m,d])=>`${esc(m)} ${esc(d)}`).join(' · ')}</dd></dl>
+ ${countsHtml(s)}${checksHtml(s)}${questionsHtml(p)}${generatedHtml(s)}${holdoutHtml(s)}${decisionHtml()}`;
+}
+function decisionBody(){
+ const body={submission_id:crypto.randomUUID(),supersedes:current.history.at(-1)?.digest??null,reviewed_manifest:$('reviewed').checked};
+ for(const u of Object.keys(USE_TITLES)){
+  if(current.summary.generated?.length&&u!=='training'){body[u]={decision:'reject',note:'This generated-only manifest includes training data use only.'};continue;}
+  const chosen=document.querySelector(`input[name="use-${u}"]:checked`);
+  if(!chosen)throw Error(`Choose approve or reject for ${USE_TITLES[u].toLowerCase()}.`);
+  body[u]={decision:chosen.value,note:$('note-'+u).value};
+ }
+ return body;
+}
+async function save(){
+ if(saving||!current)return;
+ const obj=current,mine=epoch;
+ let body;
+ try{body=pending||decisionBody();}catch(e){message(e.message,true);return;}
+ pending=body;saving=true;$('save').disabled=true;
+ try{
+  const saved=await api('/'+obj.manifest_sha256+'/decision',body);if(mine!==epoch)return;
+  obj.history.push(saved);pending=null;
+  if(obj===current){render();message('Saved in PhaseEval. '+stateText(saved).replace(/<[^>]+>/g,'')+' No run started.');}
+ }catch(e){if(mine===epoch)message(e.message+' Reload before you change or retry this decision.',true);}
+ finally{saving=false;const b=$('save');if(b&&!pending)b.disabled=false;}
+}
+async function load(sha){
+ const found=await api('/'+sha);
+ current=found;pending=null;render();
+ history.replaceState(null,'','/data-review/case-manifest?manifest='+sha);
+}
+function signedOut(){epoch++;current=null;pending=null;saving=false;$('content').innerHTML='';message('Signed out.',true);}
+async function boot(){
+ try{
+  if(!await session.boot({mode:'owner',mount:$('session'),onSignedOut:signedOut})){message('The case manifest sign-off needs a signed-in owner session.',true);return;}
+  const list=await api('');
+  const picker=$('picker');picker.innerHTML=list.items.map(i=>`<option value="${esc(i.manifest_sha256)}">${esc(i.title)} · ${esc(i.manifest_sha256.slice(0,12))}${i.decided?' · decided':''}</option>`).join('');
+  $('picker-label').hidden=list.items.length<2;
+  if(!list.items.length){message('No case manifest is installed in this store.',true);return;}
+  const wanted=new URL(location.href).searchParams.get('manifest');
+  if(wanted&&!list.items.some(i=>i.manifest_sha256===wanted)){message('Manifest '+wanted.slice(0,80)+' is not installed in this store.',true);return;}
+  picker.value=wanted||list.items[0].manifest_sha256;
+  await load(picker.value);
+ }catch(e){message(e.message,true);}
+}
+$('picker').addEventListener('change',()=>load($('picker').value).catch(e=>message(e.message,true)));
+document.addEventListener('click',e=>{if(e.target.id==='save')save();});
+window.addEventListener('beforeunload',e=>{if(saving){e.preventDefault();e.returnValue='';}});
+boot();
+</script>
+</body></html>

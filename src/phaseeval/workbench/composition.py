@@ -38,7 +38,7 @@ from pymatgen.core import Element as PeriodicElement
 from phaseeval.api.auth import AuthorizationError, CaseOperation, Principal, PrincipalType
 
 from .labels import LabelStore, rater_kind_for
-from .model import AttemptRef, Element, Record, SafeID, canonical_bytes
+from .model import AttemptRef, Element, OptionalTiming, Record, SafeID, canonical_bytes
 from .store import WorkbenchStore, _publish_once, _read_bytes
 
 IMPLIED_BASIS = (
@@ -56,6 +56,7 @@ class CompositionMeasurementRequest(Record):
     # Where the numbers came from: report id, instrument file, notebook page.
     source: str = Field(max_length=4000)
     note: str = Field(default="", max_length=4000)
+    timing: OptionalTiming
 
     @model_validator(mode="after")
     def sourced_and_bounded(self) -> Self:
@@ -80,6 +81,7 @@ class CompositionMeasurement(Record):
     note: str
     entered_by: SafeID  # the principal, stamped by the store
     created_at_utc: datetime
+    timing: OptionalTiming
 
 
 class ImpliedPhase(Record):
@@ -184,6 +186,7 @@ class CompositionStore:
         self, principal: Principal, root: AttemptRef, request: CompositionMeasurementRequest
     ) -> CompositionMeasurement:
         directory = self._authorized(principal, root, CaseOperation.ACTION)
+        self._labels.timed(principal, request.timing, root=root)
         measurement = CompositionMeasurement(
             root=root,
             entered_by=principal.principal_id,

@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from phaseeval.workbench import composition_routes, dashboard, label_routes, page_routes, scorecard
+from phaseeval.workbench import case_manifest_review, case_review, composition_routes, dashboard, data_review, giwaxs_routes, gixrd_agent, gixrd_calibration, gixrd_data_review, gixrd_evaluation, gixrd_effort, gixrd_judges, gixrd_review, gixrd_routing, gixrd_task_runs, gixrd_tasks, gixrd_training, label_routes, live_tracking, native_tracking, page_routes, scorecard, training_signature
 from phaseeval.workbench.executors import default_registry
 from phaseeval.workbench.labels import ExposureLedger
 from phaseeval.workbench.seams import public_seams
@@ -86,8 +86,8 @@ app.add_middleware(
 async def private_inspector_responses(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    response = await call_next(request)
-    if request.url.path == "/api/attempts" or request.url.path.startswith("/api/attempts/"):
+    response = await native_tracking.local_browser_session(request, call_next)
+    if request.url.path == "/api/attempts" or request.url.path.startswith(("/api/attempts/", "/native/mlflow/", *native_tracking.LANGFUSE_PATHS)):
         response.headers["Cache-Control"] = "no-store"
         vary = response.headers.get("Vary")
         response.headers["Vary"] = f"{vary}, Authorization" if vary else "Authorization"
@@ -95,6 +95,24 @@ async def private_inspector_responses(
 
 
 app.include_router(page_routes.router)  # W3 view: /workbench and the review data routes
+app.include_router(data_review.router)
+app.include_router(case_manifest_review.router)  # owner sign-off of a case manifest (D3)
+app.include_router(training_signature.router)  # owner approval of D3 and the reward version (d3-approval.v1)
+app.include_router(gixrd_data_review.router)  # owner data review of a completed GIXRD agent run
+app.include_router(live_tracking.router)
+app.include_router(native_tracking.router)
+app.include_router(gixrd_effort.router)
+app.include_router(gixrd_review.router)  # GIXRD profile review: /gixrd and /api/attempts/gixrd
+app.include_router(gixrd_agent.router)  # owner-started local-model agent runs on a GIXRD measurement
+app.include_router(gixrd_routing.router)  # owner queue of GIXRD runs routed by uncalibrated judge-model assessments
+app.include_router(gixrd_judges.router)  # owner-started judge reviews of those runs through the owner's Claude and ChatGPT subscriptions
+app.include_router(gixrd_calibration.router)
+app.include_router(gixrd_tasks.router)
+app.include_router(gixrd_evaluation.router)
+app.include_router(gixrd_training.router)
+app.include_router(gixrd_task_runs.router)  # owner-only staged decision tasks and their answer keys
+app.include_router(giwaxs_routes.router)
+app.include_router(case_review.router)  # owner case review: /api/attempts/case-review
 app.include_router(attempts.router)
 for pipeline_router in pipeline_routers:
     app.include_router(pipeline_router)
@@ -185,7 +203,7 @@ async def shutdown_event():
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):
     """Handle uncaught exceptions."""
-    if request.url.path == "/api/attempts" or request.url.path.startswith("/api/attempts/"):
+    if request.url.path == "/api/attempts" or request.url.path.startswith(("/api/attempts/", "/native/mlflow/", *native_tracking.LANGFUSE_PATHS)):
         return JSONResponse(
             status_code=500,
             content={"error": "Internal server error", "status_code": 500},

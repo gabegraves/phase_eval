@@ -1245,6 +1245,7 @@ def _ledger(ledgers: Mapping[AttemptRef, RootLedger], root: AttemptRef) -> RootL
 
 
 __all__ = [
+    "item_consensus",  # shared counted-expert rule for scientific SFT scoring
     "CaseExpectation",
     "CaseResult",
     "CrossBuildBounds",

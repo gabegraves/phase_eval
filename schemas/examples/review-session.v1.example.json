@@ -1,0 +1,17 @@
+{
+  "first_received_at_utc": "2026-10-21T16:00:15Z",
+  "kind": "pxrd",
+  "principal_id": "r-2e3237231578",
+  "received_at_utc": "2026-10-21T16:09:31Z",
+  "schema_version": "review-session.v1",
+  "timing": {
+    "active_seconds": 412.5,
+    "ended_at_utc": "2026-10-21T16:09:30Z",
+    "idle_timeout_seconds": 120,
+    "method": "foreground-idle-v1",
+    "review_id": "2b8c1f4e-5d6a-4c3b-9e7f-0a1b2c3d4e5f",
+    "schema_version": "review-timing.v1",
+    "snapshot": "e9e1822a9670ebb4cd37170b23c2c5349dc039dc3c111c17b9c4b7eebccc1dd4",
+    "started_at_utc": "2026-10-21T16:00:00Z"
+  }
+}

@@ -192,18 +192,16 @@ def test_reference_match_reads_the_published_list_and_never_says_correct(labeled
     view = scorecard_view(labeled.out, reference=reference)
     selection = step(episode(view, labeled.tree.answered), "phase_selection")
 
-    assert (selection.outcome, selection.source, selection.failure_code) == (
-        "fail",
-        "reference_match",
-        "S5",
-    )
-    assert selection.detail == f"does not match published reference: extra {FORMULAS['CIF000002']}"
+    assert (selection.outcome, selection.source, selection.failure_code) == ("unknown", None, None)
+    comparison = next(r for r in selection.readings if r.source == "reference_match")
+    assert comparison.detail == f"does not match published reference: extra {FORMULAS['CIF000002']}"
     search = step(episode(view, labeled.tree.answered), "phase_search")
-    assert (search.outcome, search.source) == ("pass", "reference_match")
+    assert (search.outcome, search.source) == ("unknown", None)
+    assert next(r for r in search.readings if r.source == "reference_match").outcome == "pass"
     words = " ".join(r.detail for e in view.episodes for s in e.steps for r in s.readings).lower()
     assert "correct" not in words
     fragment = render(view)
-    assert "<b>published reference</b>" in fragment and "never &#x27;correct&#x27;" in fragment
+    assert "reference coverage diagnostic" in fragment and "never &#x27;correct&#x27;" in fragment
 
 
 def test_a_reference_miss_on_a_disputed_phase_is_named_where_the_reward_uses_it(
@@ -221,27 +219,23 @@ def test_a_reference_miss_on_a_disputed_phase_is_named_where_the_reward_uses_it(
     view = scorecard_view(labeled.out, reference=reference)
     selection = step(episode(view, labeled.tree.answered), "phase_selection")
 
-    assert selection.outcome == "fail" and selection.detail.endswith(
+    comparison = next(r for r in selection.readings if r.source == "reference_match")
+    assert selection.outcome == "unknown" and comparison.detail.endswith(
         "(disputed: the DARA authors report it; an expert call)"
     )
-    # The only disagreement is the disputed phase: still a fail, shown apart as disputed.
-    assert selection.disputed and not selection.no_answer
+    # A disputed reference does not become a scientific failure or reward penalty.
+    assert comparison.disputed and not selection.disputed
     (decided_row,) = [r for r in view.matrix if r.source == "decided"]
     cell = decided_row.cells["phase_selection"]
-    assert (cell.failed, cell.disputed) == (2, 2)  # the answered and the fit-less submitted answer
+    assert (cell.failed, cell.disputed) == (0, 0)
     assert {t.id: t.value for t in episode(view, labeled.tree.answered).reward.terms}[
         "reference_phase_list"
     ] == 0.0
-    assert "1 of 3 episodes (DEV900) lose the reference term only on a disputed phase" in render(
+    assert "1 of 3 episodes (DEV900) differ from the reference only on a disputed phase" in render(
         view
     )
     disputed = [f for f in view.failures if f.code == "S5" and "disputed" in f.check]
-    assert [(f.check, set(f.episodes)) for f in disputed] == [
-        (
-            "reference.phase_list, disputed (an expert call)",
-            {labeled.tree.answered, labeled.tree.incomplete},
-        )
-    ]
+    assert disputed == []
 
 
 def test_reward_v0_is_declared_once_and_an_episode_with_no_answer_scores_zero(
@@ -260,7 +254,7 @@ def test_reward_v0_is_declared_once_and_an_episode_with_no_answer_scores_zero(
     assert {t.id: t.value for t in answered.terms}["answered"] == 1.0
     judged = {c.id for c in REWARD_SPEC_V0.components if c.source == "model_judge"}
     assert answered.total == round(sum(t.weight * t.value for t in answered.terms if t.id not in judged), 4)
-    assert answered.training == 0.0 and answered.training_withheld
+    assert answered.training is None and answered.training_withheld
     assert "No model was trained on this" in render(view)
 
 
@@ -626,9 +620,9 @@ def test_dogfood_wording_names_the_untried_reference_structure_and_the_expert_fi
     view = scorecard_view(labeled.out, reference=reference)
     search = step(episode(view, labeled.tree.answered), "phase_search")
     assert (
-        search.outcome == "fail"
-        and "did not try the published reference structure for GeO2 (SG 152, CIF999999)"
-        in search.detail
+        search.outcome == "unknown"
+        and "reference formula coverage missing for GeO2"
+        in next(r.detail for r in search.readings if r.source == "reference_match")
     )
     assert "never tried" not in search.detail
     line = next(
@@ -865,7 +859,7 @@ def test_a_real_import_scores_through_the_real_export_and_the_custody_reference(
         "pass",
         "fail",
     )  # the real snapshot's K2, never absent
-    assert step(scored, "phase_search").outcome == "pass"
+    assert step(scored, "phase_search").outcome == "unknown"
     calls = {t.index for t in view.traces[origin]}
     assert len(calls) == len(result.trajectory) and all(
         s.call_index in calls for s in scored.steps if s.call_index is not None
@@ -883,10 +877,10 @@ def test_a_real_import_scores_through_the_real_export_and_the_custody_reference(
         "does not match published reference: extra Bi2CO5 (disputed: the DARA authors report it; an expert call)"
     )
     assert {t.id: t.value for t in by_episode[astra].reward.terms}["reference_phase_list"] == 0.0
-    assert "1 of 2 episodes (DEV006) lose the reference term only on a disputed phase" in render(
+    assert "1 of 2 episodes (DEV006) differ from the reference only on a disputed phase" in render(
         view
     )
-    assert step(by_episode[astra], "phase_selection").disputed
+    assert not step(by_episode[astra], "phase_selection").disputed
 
     # Q6: the qwen-only page holds no Astra run anywhere, and still reconciles its rows.
     scoped = scorecard_view(tmp_path / "dataset", model="qwen36-27b")
@@ -968,8 +962,8 @@ def test_an_answer_that_matches_its_fit_is_not_thereby_a_supported_conclusion() 
     # Copied amounts and a submission are facts, never support: both steps stay unassessed.
     assert (steps["quantification"].outcome, steps["final_answer"].outcome) == ("unknown", "unknown")
     reward = _reward(tuple(steps.values()), True, [], invalid=False, admission=NOT_ADMITTED)
-    assert reward.total == 0.8  # the mechanical diagnostics, reported as such
-    assert reward.training == 0.0
+    assert reward.total == 0.6  # reference coverage is excluded, as are uncalibrated judges
+    assert reward.training is None
     assert any("not admitted" in why for why in reward.training_withheld)
 
 
@@ -979,7 +973,21 @@ def test_an_expert_reading_the_conclusion_as_unsupported_fails_the_final_answer(
     supported = {s.step: s for s in _pilot_steps(expert_support="pass")}
     assert supported["final_answer"].outcome == "pass"
     for outcomes in (steps, supported):
-        assert _reward(tuple(outcomes.values()), True, [], invalid=False, admission=(True, "admitted")).training == 0.0
+        assert _reward(tuple(outcomes.values()), True, [], invalid=False, admission=(True, "admitted")).training is None
+
+
+@pytest.mark.parametrize("reference_outcome", ["pass", "fail", "unknown"])
+def test_reference_coverage_never_grades_polymorphs_or_penalizes_alternatives(reference_outcome):
+    steps = tuple(
+        _decide(name, [Reading(source="reference_match", check=check,
+                              outcome=reference_outcome, detail="candidate mapping only")], None, lambda r: "S5")
+        for name, check in (("phase_search", "reference.tried"), ("phase_selection", "reference.phase_list"))
+    )
+    assert all(s.outcome == "unknown" and s.failure_code is None for s in steps)
+    assert _reward(steps, True, [], invalid=False, admission=NOT_ADMITTED).total == 0.0
+    expert = Reading(source="expert_label", check="phase_supported", outcome="pass", detail="alternative verified by expert")
+    reviewed = _decide("phase_selection", [*steps[1].readings, expert], None, lambda r: "S5")
+    assert (reviewed.outcome, reviewed.source) == ("pass", "expert_label")
 
 
 def test_uncalibrated_judge_labels_alone_add_nothing_to_the_total() -> None:
@@ -987,24 +995,24 @@ def test_uncalibrated_judge_labels_alone_add_nothing_to_the_total() -> None:
     judge = [SimpleNamespace(item=item, answer="yes") for item in ("phase_supported", "fit_supports_conclusion")]
     reward = _reward((), True, judge, invalid=False, admission=NOT_ADMITTED)
     assert (reward.total, reward.verifiable, reward.judge) == (0.0, 0.0, 0.2)
-    assert reward.training == 0.0
+    assert reward.training is None
 
 
 def test_an_infrastructure_failure_is_excluded_from_training_not_scored_as_a_scientific_zero() -> None:
     reward = _reward((), False, [], invalid=True, admission=NOT_ADMITTED)
-    assert reward.validity == "infrastructure_invalid" and reward.training == 0.0
+    assert reward.validity == "infrastructure_invalid" and reward.training is None
     assert reward.training_withheld[0].startswith("infrastructure failure")
     assert _reward((), False, [], invalid=False, admission=NOT_ADMITTED).validity == "valid"
 
 
 def test_no_training_reward_is_paid_before_one_is_pinned_even_for_an_admitted_case() -> None:
     reward = _reward(_pilot_steps(expert_support="pass"), True, [], invalid=False, admission=(True, "admitted"))
-    assert reward.training == 0.0 and reward.admitted
+    assert reward.training is None and reward.admitted
     assert reward.training_withheld == (TRAINING_UNPINNED,)
 
 
 def test_the_reward_spec_version_names_the_total_without_the_judge_share() -> None:
-    assert REWARD_SPEC_V0.version == "reward-v0.1-2026-10-27"
+    assert REWARD_SPEC_V0.version == "diagnostic-score-v0.3-2026-11-04"
 
 
 def test_a_models_mean_reward_leaves_out_infrastructure_failures() -> None:
@@ -1013,5 +1021,26 @@ def test_a_models_mean_reward_leaves_out_infrastructure_failures() -> None:
     valid = _reward(_pilot_steps(), True, [], invalid=False, admission=NOT_ADMITTED)
     invalid = _reward((), False, [], invalid=True, admission=NOT_ADMITTED)
     episodes = [SimpleNamespace(reward=r) for r in (valid, valid, invalid)]
-    assert _mean_reward(episodes, "total") == (0.8, 2)
+    assert _mean_reward(episodes, "total") == (0.6, 2)
     assert _mean_reward([SimpleNamespace(reward=invalid)], "total") == (None, 0)
+
+
+def test_reward_display_identifies_missing_evidence_and_invalid_runs() -> None:
+    from phaseeval.workbench.scorecard import _reward_cell
+
+    reward = _reward((), True, [], invalid=False, admission=NOT_ADMITTED)
+    assert "Provisional subtotal, not accuracy" in _reward_cell(reward)
+    assert "7 components lack evidence" in _reward_cell(reward)
+    invalid = _reward((), False, [], invalid=True, admission=NOT_ADMITTED)
+    assert _reward_cell(invalid) == "Invalid run: infrastructure failure"
+
+
+def test_reward_keeps_the_full_check_policy_explanation() -> None:
+    detail = "Residual peak: 3.18%. " + "Recorded peak evidence. " * 20 + "Flag at >= 5%."
+    snap = SimpleNamespace(checks=[SimpleNamespace(code="K2", status="pass", policy_version="v1", detail=detail)])
+    reading = scorecard._check(snap, "K2")
+    outcome = _decide("phase_selection", [reading], None, lambda r: "S5")
+    reward = _reward((outcome,), True, [], invalid=False, admission=NOT_ADMITTED)
+    term = next(t for t in reward.terms if t.id == "k2_residual")
+    assert term.detail.endswith("Flag at >= 5%.")
+    assert term.value == 1.0

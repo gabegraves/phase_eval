@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>PhaseEval · GIXRD workflow</title>
+<!-- GIXRD profile workflow. Every value comes from /api/attempts/gixrd; nothing is bundled. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script>try{const t=localStorage.getItem("phaseeval.theme");document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=review-workspace-3">
+<style>
+  .gx-shell { display: grid; grid-template-columns: 260px minmax(0, 1fr) 360px; align-items: start; }
+  .gx-rail, .gx-side { padding: 14px 16px 40px; border-right: 1px solid var(--line); min-height: calc(100vh - 56px); background: var(--surface); }
+  .gx-side { border-right: 0; border-left: 1px solid var(--line); position: sticky; top: 0; max-height: 100vh; overflow: auto; }
+  .gx-main { min-width: 0; padding: 14px 20px 48px; }
+  .gx-rail h2, .gx-side h2, .gx-main h2 { font-size: 14px; margin: 14px 0 6px; }
+  .gx-rail h2:first-child, .gx-side h2:first-child { margin-top: 0; }
+  .gx-item { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius); padding: 7px 9px; margin: 0 0 6px; font-size: 13px; }
+  .gx-item[aria-current="true"] { border-color: var(--fg); box-shadow: inset 3px 0 0 var(--fg); }
+  .gx-item small { display: block; color: var(--ink-3); }
+  .gx-head h1 { font-size: 18px; }
+  .gx-question { color: var(--ink-2); max-width: 90ch; }
+  .gx-facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--ink-3); margin: 6px 0; }
+  .gx-facts b { color: var(--ink-2); font-weight: 500; }
+  .gx-banner { margin: 8px 0; padding: 7px 10px; border-radius: var(--radius); background: var(--hold-soft); color: var(--hold-ink); font-size: 13px; font-weight: 500; }
+  .gx-plotbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; font-size: 13px; }
+  .gx-plot { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); user-select: none; touch-action: none; }
+  .gx-plot svg { display: block; width: 100%; height: auto; }
+  .gx-readout { position: absolute; top: 6px; right: 10px; font: 12px var(--mono); color: var(--ink-2); background: var(--paper); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+  .gx-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--ink-2); margin: 6px 0 0; }
+  .gx-swatch { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; }
+  .gx-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+  .gx-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+  .gx-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; }
+  .gx-form .field { margin-top: 6px; }
+  .gx-form input, .gx-form select { width: 100%; min-height: 32px; padding: 4px 8px; font-size: 13px; }
+  .gx-form fieldset { grid-column: 1 / -1; border: 0; padding: 0; margin: 6px 0 0; display: grid; grid-template-columns: inherit; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 12px; }
+  .gx-form legend { font-size: 12px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .04em; padding: 0; }
+  .gx-hint { font-size: 12px; color: var(--ink-3); font-weight: 400; }
+  .gx-changes { font-size: 12.5px; color: var(--hold-ink); margin: 6px 0; }
+  table.gx { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.gx th, table.gx td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  table.gx th { font-weight: 600; color: var(--ink-2); font-size: 12px; }
+  table.gx td.num, table.gx th.num { text-align: right; }
+  table.gx td.nowrap, table.gx th { white-space: nowrap; }
+  .gx-m { white-space: nowrap; height: 20px; line-height: 20px; }  /* one match per line, aligned across Reference, hkl and Δq */
+  a.gx-ref { white-space: nowrap; }
+  .gx-task { margin-top: 8px; } .gx-task h3 { font-size: 13px; margin: 0 0 4px; } .gx-task p { margin: 2px 0; } .gx-task textarea { width: 100%; min-height: 44px; }
+  .gx-tag { font-size: 11px; color: var(--ink-3); border: 1px solid var(--line-soft); border-radius: 3px; padding: 0 3px; }
+  .gx-job { margin: 4px 0; font-size: 12.5px; }
+  .gx-job ul { margin: 2px 0 0 18px; padding: 0; }
+  .refview #main > :not(#refpage), .refview #side-col { display: none; }
+  #refpage { max-width: 760px; }
+  .gx-hist { list-style: none; margin: 0; padding: 0; }
+  .gx-hist li { border-bottom: 1px solid var(--line-soft); padding: 6px 0; font-size: 13px; }
+  .gx-hist li[aria-current="true"] { box-shadow: inset 3px 0 0 var(--fg); padding-left: 8px; }
+  .gx-hist .why { color: var(--ink-3); display: block; }
+  .gx-claim { border-bottom: 1px solid var(--line-soft); padding: 8px 0; }
+  .gx-claim .name { font-weight: 500; font-size: 13.5px; }
+  .gx-claim input[type="text"], .gx-claim select { width: 100%; margin-top: 6px; font-size: 13px; min-height: 32px; padding: 4px 8px; }
+  details.gx-prov summary { cursor: pointer; font-weight: 600; font-size: 13.5px; margin: 14px 0 6px; }
+  dl.gx-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; font-size: 12.5px; margin: 0; }
+  dl.gx-kv dt { color: var(--ink-3); }
+  dl.gx-kv dd { margin: 0; overflow-wrap: anywhere; }
+  .gx-agent { margin-top: 16px; }
+  .gx-agent textarea { width: 100%; font-size: 13px; }
+  .gx-step { border-top: 1px solid var(--line-soft); padding: 8px 0; font-size: 13px; }
+  .gx-step .when { color: var(--ink-3); font-size: 12px; }
+  .gx-step .said { white-space: pre-wrap; margin: 4px 0; }
+  .gx-notice { color: var(--hold-ink); }
+  details.gx-call { border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 4px 8px; margin: 4px 0; }
+  details.gx-call summary { cursor: pointer; }
+  .gx-fb { border-top: 1px solid var(--line-soft); margin-top: 8px; padding-top: 6px; }
+  .gx-fb input[type="text"], .gx-fb textarea { width: 100%; box-sizing: border-box; margin-top: 6px; font: inherit; font-size: 13px; min-height: 32px; padding: 4px 8px; }
+  pre.gx-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; font: 12px/1.4 var(--mono); background: var(--surface); padding: 6px 8px; border-radius: 4px; margin: 4px 0; }
+  .gx-import textarea { min-height: 84px; font: 12px/1.4 var(--mono); }
+  .gx-import .field input, .gx-import .field select { width: 100%; }
+  @media (max-width: 1280px) { .gx-shell { grid-template-columns: 220px minmax(0, 1fr); } .gx-side { grid-column: 1 / -1; position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); } }
+  @media (max-width: 900px) { .gx-shell { grid-template-columns: 1fr; } .gx-grid { grid-template-columns: 1fr; } .gx-rail { min-height: 0; border-right: 0; } }
+  /* Focused review of one run's tool calls: call list | evidence | call and feedback. Compact enough that
+     at 1280x720 the plot, the selected call, its feedback form and the call list share the first screen. */
+  .gx-shell.reviewing { grid-template-columns: 190px minmax(0, 1fr) 340px; }
+  .gx-shell.reviewing .wb-only, .gx-shell:not(.reviewing) .fx-only { display: none !important; }
+  .gx-shell.reviewing .gx-rail, .gx-shell.reviewing .gx-side { grid-column: auto; position: sticky; top: 0; max-height: 100vh; min-height: 0; overflow: auto; padding: 10px 10px 20px; }
+  .gx-shell.reviewing .gx-rail { border-right: 1px solid var(--line); border-bottom: 0; }
+  .gx-shell.reviewing .gx-side { border-left: 1px solid var(--line); border-top: 0; }
+  .gx-shell.reviewing .gx-main { padding: 8px 14px 32px; }
+  .gx-shell.reviewing .gx-plotbar { margin: 4px 0 2px; }
+  .gx-shell.reviewing .gx-legend { font-size: 11.5px; margin-top: 2px; }
+  .fx-bar { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 0 0 6px; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font-size: 12.5px; }
+  .fx-bar .fx-id { overflow-wrap: anywhere; }
+  .fx-bar .fx-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .fx-jump { display: none; gap: 12px; }
+  .fx-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 0 0 4px; }
+  .fx-head h1 { font-size: 15px; margin: 0; overflow-wrap: anywhere; }
+  .fx-head .gx-facts { margin: 0; }
+  .fx-head details.fx-more[open] { flex-basis: 100%; }
+  .fx-head details.fx-more p { margin: 4px 0; }
+  #fx-ev-head h2 { font-size: 14px; margin: 2px 0 4px; }
+  #fx-ev-head p { margin: 2px 0; font-size: 13px; }
+  .gx-shell.reviewing .gx-rail h2 { margin: 0 0 2px; font-size: 13px; }
+  .fx-calls { list-style: none; margin: 4px 0 0; padding: 0; }
+  .fx-call { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1px 6px; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--paper); color: var(--fg); border-radius: var(--radius); padding: 4px 6px; margin: 0 0 3px; font: 12.5px var(--sans); }
+  .fx-call[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .fx-call .fx-name { overflow-wrap: anywhere; }
+  .fx-call .fx-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px; align-items: center; font-size: 11.5px; }
+  .fx-draft { color: var(--hold-ink); font-weight: 500; }
+  .fx-outcome { margin-top: 12px; border-top: 1px solid var(--line-soft); font-size: 13px; }
+  .fx-outcome h2 { font-size: 13px; margin: 8px 0 4px; }
+  .fx-absent { padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: var(--radius); color: var(--ink-2); }
+  .fx-error { padding: 6px 8px; border-left: 3px solid var(--stop); background: var(--no-soft); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+  .fx-wb { font-size: 13px; margin-top: 8px; }
+  .fx-said { max-height: 120px; overflow: auto; font-size: 13px; padding: 4px 8px; background: var(--surface); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .fx-scroll { overflow-x: auto; max-width: 100%; }
+  .fx-scroll.fx-tall { max-height: 240px; overflow-y: auto; }
+  #fx-side h2 { font-size: 14px; margin: 0 0 2px; overflow-wrap: anywhere; }
+  #fx-side h3 { font-size: 13px; margin: 10px 0 4px; }
+  #fx-side .gx-fb { border-top: 0; margin-top: 4px; padding-top: 0; }
+  #fx-side .gx-fb p { margin: 4px 0; }
+  #fx-side .fx-step { margin: 4px 0; }
+  /* The recorded arguments and result scroll on their own, so the feedback form above stays in view. */
+  .fx-details { border-top: 1px solid var(--line); max-height: max(200px, calc(100vh - 470px)); overflow: auto; padding: 0 4px 6px 0; }
+  /* The review queue: one row per agent run, route and reason first. */
+  .q-list { list-style: none; margin: 8px 0 0; padding: 0; max-width: 980px; }
+  .q-row { display: grid; gap: 3px; padding: 8px 10px; margin: 0 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); font-size: 13px; overflow-wrap: anywhere; }
+  .q-row .row { gap: 10px; margin-top: 2px; }
+  /* Title row carries freshness and Refresh; the queue tabs below wrap to a second underlined row rather than hide a queue. */
+  .q-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+  .q-head h1 { margin-right: auto; }
+  .q-tabs { display: flex; flex-wrap: wrap; margin: 16px 0 12px; }
+  .q-tabs::after { content: ""; flex: 1 0 0; border-bottom: 1px solid var(--line); }
+  .q-tabs button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px 9px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink-3); font: 500 13px/1.2 var(--sans); white-space: nowrap; cursor: pointer; }
+  .q-tabs button:hover { color: var(--fg); border-bottom-color: var(--line-strong); }
+  .q-tabs button[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--accent); box-shadow: inset 0 -1px 0 var(--accent); }
+  .q-count { padding: 1px 6px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-3); font: 500 11.5px/1.3 var(--sans); font-variant-numeric: tabular-nums; }
+  .q-tabs button[aria-pressed="true"] .q-count { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .q-fresh { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .q-fresh svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .fx-route p { margin: 6px 0 2px; } .fx-route ul { margin: 2px 0 4px 18px; padding: 0; font-size: 13px; }
+  /* The queue landing: on a narrow screen the queue comes before the measurement list. */
+  @media (max-width: 900px) { .gx-shell.queueing .gx-main { order: -1; } .gx-shell.queueing .gx-rail { border-top: 1px solid var(--line); } }
+  .fx-flag { margin: 4px 0; padding: 5px 8px; border-left: 3px solid var(--accent); background: var(--surface); font-size: 13px; overflow-wrap: anywhere; }
+  @media (max-width: 1100px) {
+    .gx-shell.reviewing { grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); }
+    .gx-shell.reviewing .gx-rail { grid-column: 1 / -1; position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); padding: 6px 10px; }
+    .gx-shell.reviewing .gx-rail h2, .gx-shell.reviewing #fx-nav > p { display: none; }
+    .gx-shell.reviewing .fx-calls { display: flex; flex-wrap: wrap; gap: 4px; max-height: 84px; overflow-y: auto; margin: 0; }
+    .gx-shell.reviewing .fx-calls li { flex: 0 1 170px; min-width: 0; }
+    .gx-shell.reviewing .fx-call { margin: 0; }
+    .fx-jump { display: inline-flex; } }
+  @media (max-width: 900px) {
+    .gx-shell.reviewing { grid-template-columns: 1fr; }
+    .gx-shell.reviewing .gx-side { position: static; max-height: none; border-left: 0; border-top: 1px solid var(--line); }
+    .gx-shell.reviewing .fx-calls { max-height: 30vh; } .gx-shell.reviewing .fx-calls li { flex-basis: 100%; }
+    .fx-details { max-height: 60vh; } .gx-main, .gx-shell.reviewing .gx-main { padding: 10px; } }
+</style>
+</head>
+<body class="review">
+<header class="topbar">
+  <span class="logo"><img class="logo-mark" src="/workbench/assets/phaseeval-mark.svg" alt="" width="50" height="22">PhaseEval</span>
+  <span class="crumb"><b>GIXRD workflow</b></span>
+  <nav class="owner-links" aria-label="Other workflows"><a class="qbtn" href="/gixrd" aria-current="page">Review queue</a><a class="qbtn" href="/gixrd/calibration">Judge calibration</a><a class="qbtn" href="/workbench?kind=giwaxs">GIWAXS example (optional)</a><a class="qbtn" href="/workbench">PXRD review</a><a class="qbtn" href="/data-review">Data review</a></nav>
+  <span class="timer" id="timer"></span>
+  <span class="session" id="session" aria-live="polite"></span>
+  <button type="button" class="qbtn theme-btn" id="theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode"><svg class="sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M3 13l1.4-1.4M11.6 4.4 13 3"/></svg><svg class="moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1Z"/></svg></button>
+</header>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<div class="gx-shell" id="shell">
+  <aside class="gx-rail" id="rail-col" aria-label="Measurements">
+    <nav id="fx-nav" class="fx-only" tabindex="-1" aria-label="Tool calls of the reviewed run"></nav>
+    <div class="wb-only">
+    <h2>Measurements</h2>
+    <div id="list"><p class="muted">Loading…</p></div>
+    <details id="effort-box" hidden>
+      <summary>Full analysis effort</summary>
+      <p id="effort-status" role="status">Baseline pending</p>
+      <p class="gx-hint">Count active minutes for every assigned case, including failures and corrections. Record acceptance and wrong definitive answers separately.</p>
+      <div id="effort-items"></div>
+      <button type="button" class="qbtn small" id="effort-pause">Pause browser timing</button>
+      <button type="button" class="qbtn small" id="effort-resume">Resume browser timing</button>
+      <button type="button" class="qbtn small" id="effort-refresh">Refresh effort</button>
+      <form id="effort-quality" hidden>
+        <p id="effort-quality-selected"></p>
+        <p class="gx-hint">Quality decisions are unblinded self-assessments. The measured reviewer sees the condition and decides quality.</p>
+        <p id="effort-quality-rule"></p>
+        <a id="effort-quality-analysis" target="_blank" rel="noopener">Inspect exact analysis</a>
+        <a id="effort-quality-judgments" target="_blank" rel="noopener">Inspect judgment evidence</a>
+        <label class="field">Judgment evidence<select name="judgment" required></select></label>
+        <label class="field">Whole-result quality<select name="outcome" required>
+          <option value="">Select an outcome</option><option value="accepted">Accepted</option>
+          <option value="rejected">Rejected</option><option value="cannot_assess">Cannot assess</option>
+          <option value="retracted">Retract previous decision</option></select></label>
+        <label class="field">Decision reason<textarea name="reason" required></textarea></label>
+        <label class="field">Wrong definitive answer during this condition<select name="wrong_definitive">
+          <option value="">Unknown</option><option value="no">No</option><option value="yes">Yes</option></select></label>
+        <p class="gx-hint">This records your decision under the protocol rule. It grants no data-use or training permission.</p>
+        <button type="submit" class="qbtn">Save quality decision</button>
+        <button type="button" class="qbtn" id="effort-quality-cancel">Cancel quality review</button>
+      </form>
+      <form id="effort-complete" hidden>
+        <p id="effort-selected"></p>
+        <label class="field">Browser correction seconds<input name="correction" type="number" min="0" step="any" required value="0"></label>
+        <label class="field">Full effort evidence<textarea name="evidence" required></textarea></label>
+        <label class="field">Manual completion after failure<select name="manual_completion" required>
+          <option value="">Select an outcome</option><option value="no">No</option><option value="yes">Yes</option></select></label>
+        <p class="gx-hint">Include inspection, corrections, escalations, and manual completion. Pause browser timing before external work. Resume browser timing afterward. Use the API for multiple intervals.</p>
+        <label class="field">External work start<input name="external_start" type="datetime-local" step="1"></label>
+        <label class="field">External work end<input name="external_end" type="datetime-local" step="1"></label>
+        <label class="field">External active seconds<input name="external_seconds" type="number" min="0" step="any"></label>
+        <label class="field">External category<select name="external_category"><option value="analysis">Analysis</option><option value="correction">Correction</option><option value="inspection">Inspection</option><option value="escalation">Escalation</option><option value="manual_completion">Manual completion</option></select></label>
+        <label class="field">External tool<input name="external_tool"></label>
+        <label class="field">External evidence<textarea name="external_evidence"></textarea></label>
+        <label class="field">Compute evidence<textarea name="compute_evidence" required></textarea></label>
+        <label class="field">Input tokens<input name="input_tokens" type="number" min="0"></label>
+        <label class="field">Output tokens<input name="output_tokens" type="number" min="0"></label>
+        <label class="field">GPU seconds<input name="gpu_seconds" type="number" min="0" step="any"></label>
+        <label class="field">Compute cost in USD<input name="cost" type="number" min="0" step="any"></label>
+        <p class="gx-hint">Blank compute values mean unknown. Completion links the current analysis attempt. Add expert judgment evidence through the API.</p>
+        <button type="submit" class="qbtn">Complete effort measurement</button>
+      </form>
+    </details>
+    <button type="button" class="qbtn" id="example">Open the synthetic example</button>
+    <details class="gx-import" id="import-box">
+      <summary class="linkbtn">Import a measured profile</summary>
+      <form id="import-form" novalidate>
+        <label class="field">Profile file<input type="file" id="im-file" accept=".xrdml,.csv,.json,text/csv,application/json" required></label>
+        <label class="field">File format<select id="im-format">
+          <option value="panalytical_xrdml">PANalytical XRDML: one 2Theta scan at fixed Omega</option>
+          <option value="csv">CSV: header two_theta_deg,intensity or q_inv_angstrom,intensity</option>
+          <option value="atomscale_xrd_json">Atomscale XRD JSON (2θ in degrees)</option></select></label>
+        <label class="field">Specimen<input type="text" id="im-label" maxlength="300" placeholder="What the sample is" required></label>
+        <label class="field">Source<input type="text" id="im-source" maxlength="300" placeholder="Where the measurement came from" required></label>
+        <label class="field">Question<input type="text" id="im-question" maxlength="4000" placeholder="What the analysis must decide" required></label>
+        <label class="field">Incidence angle (°)<input type="number" id="im-omega" step="any" min="0" max="90"><span class="gx-hint">Leave blank if unknown. For XRDML, a supplied angle must equal the file's fixed Omega.</span></label>
+        <label class="field">Refraction correction in the file<select id="im-refraction">
+          <option value="not_stated">Not stated</option><option value="not_applied">Not applied</option><option value="applied_by_source">Applied by the source</option></select></label>
+        <label class="field">Wavelength (Å)<input type="number" id="im-wavelength" step="any" min="0.05" max="5"><span class="gx-hint">Required for 2θ unless the file states it. XRDML and Atomscale JSON state it.</span></label>
+        <label class="field">Instrument<input type="text" id="im-instrument" maxlength="300"></label>
+        <label class="field">Substrate material<input type="text" id="im-substrate" maxlength="300"></label>
+        <label class="field">Substrate orientation<input type="text" id="im-orientation" maxlength="64"></label>
+        <label class="field">Reference positions<textarea id="im-refs" required placeholder="id | name | film_candidate or substrate | source | d hkl, d hkl"></textarea>
+          <span class="gx-hint">One phase per line. d-spacings in Å, hkl optional.</span></label>
+        <div class="row"><button type="submit" class="btn">Import</button></div>
+      </form>
+    </details>
+    </div>
+  </aside>
+  <main class="gx-main" id="main" tabindex="-1">
+    <div id="fx-bar"></div>
+    <section id="queue" class="wb-only hidden" aria-labelledby="queue-h"></section>
+    <section id="refpage" class="hidden" aria-label="Reference"></section>
+    <div id="head" class="gx-head"></div>
+    <section id="fx-main" class="fx-only" tabindex="-1" aria-labelledby="fx-ev-h">
+      <div id="fx-ev-head"></div>
+      <div id="fx-plot-wrap" class="hidden"><div class="gx-plotbar" id="fx-plotbar"></div><div class="gx-plot" id="fx-plot"></div><div class="gx-legend" id="fx-legend"></div></div>
+      <div id="fx-ev-foot"></div>
+      <div id="fx-outcome"></div>
+    </section>
+    <div id="workspace" class="hidden wb-only">
+      <div class="gx-plotbar">
+        <span class="seg mini" role="group" aria-label="Horizontal axis" id="axis-seg"></span>
+        <span class="seg mini" role="group" aria-label="Intensity scale" id="scale-seg"></span>
+        <button type="button" class="qbtn small" id="zoom-region">Zoom to region</button>
+        <button type="button" class="qbtn small" id="zoom-full">Full range</button>
+        <span class="gx-hint">Drag across the plot to zoom. Double-click for the full range.</span>
+      </div>
+      <div class="gx-plot" id="plot"><span class="gx-readout" aria-live="off"></span></div>
+      <div class="gx-legend" id="legend"></div>
+      <div class="gx-grid">
+        <section class="gx-card" aria-labelledby="controls-h"><h2 id="controls-h">Analysis settings</h2><form id="controls" novalidate></form></section>
+        <section class="gx-card" aria-labelledby="history-h"><h2 id="history-h">Attempts</h2><div id="history"></div></section>
+      </div>
+      <section class="gx-card gx-agent" id="agent" aria-labelledby="agent-h">
+        <h2 id="agent-h">Local model agent</h2>
+        <div id="agent-form"></div>
+        <div id="agent-runs"></div>
+        <div id="agent-run"></div>
+      </section>
+      <section id="compare"></section>
+      <h2>Detected peaks</h2>
+      <div id="peaks"></div>
+      <h2>Reference positions</h2>
+      <div id="refs"></div>
+      <section id="tasks" aria-label="Decision tasks"></section>
+      <details class="gx-prov" id="provenance"><summary>Provenance and scope</summary><div id="prov"></div></details>
+    </div>
+  </main>
+  <aside class="gx-side" id="side-col" aria-label="Your judgment"><div id="side" class="wb-only"></div><div id="fx-side" class="fx-only" tabindex="-1"></div></aside>
+</div>
+<script src="/workbench/assets/user-session.js?v=user-session-1"></script>
+<script src="/workbench/assets/gixrd.js?v=gixrd-effort-3"></script>
+</body>
+</html>

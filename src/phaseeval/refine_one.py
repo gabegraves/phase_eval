@@ -35,7 +35,7 @@ def _stage_summary(stage: StageResult) -> dict:
             {
                 "phase_id": phase.phase_id,
                 "weight_fraction_percent": _number(phase.weight_fraction),
-                "lattice_params": phase.lattice_params,
+                "lattice_params": {k: _number(v) for k, v in phase.lattice_params.items()},  # NaN -> null
             }
             for phase in stage.phases
         ],

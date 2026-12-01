@@ -19,13 +19,34 @@ Invariants this module owns:
 from __future__ import annotations
 
 import hashlib
-import json
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, NewType, Self, get_args
+from typing import Annotated, Any, ClassVar, Literal, Self, get_args
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue, model_serializer, model_validator
+from pydantic import (
+    AfterValidator,
+    Field,
+    JsonValue,
+    model_serializer,
+    model_validator,
+)
 
+from detrix_platform.review.records import (  # noqa: F401  PhaseEval re-exports
+    HEX64,
+    TIMING_TOLERANCE_SECONDS,
+    AttemptDigest,
+    AttemptRef,
+    BlobDigest,
+    BlobRef,
+    Digest,
+    OptionalTiming,
+    Record,
+    ReviewTiming,
+    SafeID,
+    _absent,
+    canonical_bytes,
+    digest_of,
+)
 from phaseeval.api.auth import AuthorizationError, Principal, PrincipalType
 from phaseeval.orchestrator.governance import validate_requested_data_type
 from phaseeval.refinement.instrument_resolver import ProfileConfidence
@@ -34,38 +55,16 @@ from phaseeval.refinement.instrument_resolver import ProfileConfidence
 # Primitives
 # ---------------------------------------------------------------------------
 
-HEX64 = r"^[0-9a-f]{64}$"
-SafeID = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")]
-Digest = Annotated[str, Field(pattern=HEX64)]
+# HEX64, SafeID, Digest, Record, canonical_bytes, TIMING_TOLERANCE_SECONDS and ReviewTiming live in
+# detrix_platform.review.records (detrix_xrd Slice 2B), so review sessions are domain-free and every record
+# class here keeps one base.
 
-AttemptDigest = NewType("AttemptDigest", str)
-BlobDigest = NewType("BlobDigest", str)
-AttemptRef = Annotated[AttemptDigest, Field(pattern=HEX64)]
-BlobRef = Annotated[BlobDigest, Field(pattern=HEX64)]
 
 # Opaque id inside one root's candidate library (e.g. CIF006427), as build_packet.py issues them.
 CandidateId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
 Element = Annotated[str, Field(pattern=r"^[A-Z][a-z]?$")]
 # The closed measurement vocabulary stays in governance.py.
 RequestedDataType = Annotated[str, AfterValidator(validate_requested_data_type)]
-
-
-class Record(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-
-def canonical_bytes(record: BaseModel) -> bytes:
-    """The one serialization every digest is taken over (same form as AttemptStore today)."""
-    return (
-        json.dumps(
-            record.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), allow_nan=False
-        )
-        + "\n"
-    ).encode("utf-8")
-
-
-def digest_of(record: BaseModel) -> AttemptDigest:
-    return AttemptDigest(hashlib.sha256(canonical_bytes(record)).hexdigest())
 
 
 # ---------------------------------------------------------------------------
@@ -693,6 +692,57 @@ class ReplacePhase(_Action):
         return self
 
 
+class ParameterSetting(Record):
+    """A native BGMN parameter, never an executable BGMN expression."""
+
+    value: float = Field(allow_inf_nan=False, ge=-1, le=1)
+    refine: bool = False
+    lower: float | None = Field(default=None, allow_inf_nan=False, ge=-1, le=1)
+    upper: float | None = Field(default=None, allow_inf_nan=False, ge=-1, le=1)
+
+    @model_validator(mode="after")
+    def bounds(self) -> Self:
+        if self.refine:
+            if self.lower is None or self.upper is None or not self.lower <= self.value <= self.upper or self.lower == self.upper:
+                raise ValueError("a refined parameter needs lower < upper with the initial value inside")
+        elif self.lower is not None or self.upper is not None:
+            raise ValueError("a fixed parameter has no refinement bounds")
+        return self
+
+    def bgmn(self) -> str | float:
+        return f"{self.value:g}_{self.lower:g}^{self.upper:g}" if self.refine else self.value
+
+
+class PhaseRefinementControls(Record):
+    # Applies to all stages. Explicit constraints override symmetry scaling and recovery.
+    lattice_range: Annotated[float, Field(gt=0, le=0.1, allow_inf_nan=False)] | Literal["fixed"] | None = None
+    k1: ParameterSetting | None = None
+    k2: ParameterSetting | None = None
+    b1: ParameterSetting | None = None
+    preferred_orientation: Literal["none", "SPHAR4"] | None = None
+
+    @model_validator(mode="after")
+    def nonnegative_profile(self) -> Self:
+        for setting in (self.k1, self.k2, self.b1):
+            if setting is not None and min(setting.value, setting.lower if setting.lower is not None else setting.value) < 0:
+                raise ValueError("profile values and bounds must be nonnegative")
+        return self
+
+
+class RefinementControls(Record):
+    background_order: int | None = Field(default=None, ge=0, le=30)
+    fit_range: tuple[Annotated[float, Field(ge=0, le=180, allow_inf_nan=False)], Annotated[float, Field(ge=0, le=180, allow_inf_nan=False)]] | None = None
+    eps1: ParameterSetting | None = None
+    eps2: ParameterSetting | None = None
+    phases: dict[CandidateId, PhaseRefinementControls] = Field(default_factory=dict, max_length=5)
+
+    @model_validator(mode="after")
+    def ordered_range(self) -> Self:
+        if self.fit_range is not None and self.fit_range[0] >= self.fit_range[1]:
+            raise ValueError("fit limits must be increasing 2-theta degrees")
+        return self
+
+
 class Refine(_Action):
     """BGMN on the current hypothesis's phase set, synchronously, in an isolated directory
     (KTD3). There is no phase argument: the phase set comes only from phase edits."""
@@ -701,6 +751,14 @@ class Refine(_Action):
     authors: ClassVar[frozenset[ActorKind]] = frozenset({"agent", "human"})
     verb: Literal["refine"] = "refine"
     recipe: Literal["staged_rietveld", "pawley_only"] = "staged_rietveld"
+    controls: RefinementControls | None = None
+
+    @model_serializer(mode="wrap")
+    def preserve_existing_records(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        if self.controls is None:
+            data.pop("controls", None)
+        return data
 
 
 class CorrectMeasurement(_Action):
@@ -1193,6 +1251,14 @@ class ResolvedRecipe(Record):
     geq_sha256: Digest
     ger_sha256: Digest
     bgmn_wavelength: str | float  # LAMBDA symbol or SYNCHROTRON value actually written
+    controls: RefinementControls | None = None
+
+    @model_serializer(mode="wrap")
+    def preserve_existing_records(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        if self.controls is None:
+            data.pop("controls", None)
+        return data
 
 
 class PhaseInput(Record):
@@ -1349,10 +1415,13 @@ class ChildAttempt(Record):
     outcome: ToolOutcome
     idempotency_key: SafeID  # claimed under store.IdempotencyScope
     created_at_utc: datetime
+    timing: OptionalTiming  # the expert's review session; never part of replay
 
     @model_validator(mode="after")
     def coherent(self) -> Self:
         action, actor, outcome = self.action, self.actor, self.outcome
+        if self.timing is not None and not isinstance(actor, HumanActor):
+            raise ValueError("only a person's attempt carries review timing")
         if isinstance(action, Unparsed):
             if not (isinstance(outcome, Rejected) and isinstance(actor, AgentActor)):
                 raise ValueError("only an agent's unparsed call exists, and it is rejected")

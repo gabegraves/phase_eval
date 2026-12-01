@@ -6,26 +6,36 @@
 <title>PhaseEval review</title>
 <!-- Method and outcome review. Every value comes from /api/attempts; nothing is bundled. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/workbench/assets/workbench.css">
+<!-- The stored theme choice, else the OS preference, before the first paint. -->
+<script>try{const t=localStorage.getItem("phaseeval.theme");document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=review-workspace-13">
 </head>
-<body>
-<div class="wrap">
-  <header class="topbar">
-    <span class="logo"><img class="logo-mark" src="/workbench/assets/phaseeval-mark.svg" alt="" width="50" height="22">PhaseEval</span>
-    <span class="crumb" id="crumb"></span>
-    <span class="qnav"><button type="button" class="qbtn" data-act="prev" aria-label="Previous snapshot">Prev <span class="kbd">k</span></button><button type="button" class="qbtn" data-act="next" aria-label="Next snapshot">Next <span class="kbd">j</span></button></span>
-    <span class="timer" id="timer"></span>
-  </header>
-  <form class="auth hidden" id="auth" autocomplete="off">
-    <label for="token-input" class="muted">Bearer token, kept in this tab's session storage only</label>
-    <input id="token-input" type="password" placeholder="paste bearer token" autocomplete="off">
-    <button type="submit" class="qbtn">Use token</button>
-  </form>
-  <div class="status" id="status" role="status" aria-live="polite"></div>
-  <nav class="stages" id="stages" aria-label="Review stages"></nav>
-  <div class="brief" id="brief"></div>
-  <main id="main"></main>
+<body class="review">
+<header class="topbar">
+  <span class="logo"><img class="logo-mark" src="/workbench/assets/phaseeval-mark.svg" alt="" width="50" height="22">PhaseEval</span>
+  <button type="button" class="qbtn queue-toggle" data-act="queue-toggle" aria-controls="queue" aria-expanded="false">Queue</button>
+  <span class="crumb" id="crumb"></span>
+  <span class="qnav"><button type="button" class="qbtn" data-act="prev" aria-label="Previous snapshot">Prev <span class="kbd">k</span></button><button type="button" class="qbtn" data-act="next" aria-label="Next snapshot">Next <span class="kbd">j</span></button></span>
+  <nav class="owner-links hidden" id="owner-links" aria-label="Owner pages"><a class="qbtn" href="/gixrd">GIXRD workflow</a><a class="qbtn hidden" href="/workbench" data-owner-kind="pxrd">PXRD review</a><a class="qbtn hidden" href="/workbench?kind=case-review" data-owner-kind="case">Case review</a><a class="qbtn hidden" href="/workbench?kind=giwaxs" data-owner-kind="giwaxs">GIWAXS review</a><a class="qbtn" href="/data-review">Data review</a><a class="qbtn" href="/scorecard">Scorecard</a></nav>
+  <span class="timer" id="timer"></span>
+  <span class="session" id="session" aria-live="polite"></span>
+  <button type="button" class="qbtn theme-btn" id="theme-toggle" data-act="theme" aria-pressed="false" aria-label="Dark mode" title="Dark mode"><svg class="sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M3 13l1.4-1.4M11.6 4.4 13 3"/></svg><svg class="moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1Z"/></svg></button>
+</header>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<div class="shell">
+  <aside class="rail" id="queue" aria-label="Review queue"></aside>
+  <div class="workspace">
+    <div class="case-head" id="brief"></div>
+    <nav class="tabs" id="stages" aria-label="Review views"></nav>
+    <div class="pane-switch" id="pane-switch"></div>
+    <div class="work" data-pane="evidence">
+      <main id="main" tabindex="-1"></main>
+      <aside class="side" id="side" tabindex="-1" aria-label="Your feedback"></aside>
+    </div>
+  </div>
 </div>
-<script src="/workbench/assets/workbench.js?v=scientific-review-3"></script>
+<script src="/workbench/assets/user-session.js?v=user-session-1"></script>
+<script src="/workbench/assets/reviewer-context.js?v=reviewer-context-9"></script>
+<script src="/workbench/assets/workbench.js?v=review-workspace-14"></script>
 </body>
 </html>

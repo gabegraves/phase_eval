@@ -18,7 +18,7 @@ RENDER = """
 const fs = require("node:fs"), vm = require("node:vm");
 const src = fs.readFileSync(process.argv[2], "utf8");
 const ctx = vm.createContext({ console });
-vm.runInContext(src.slice(0, src.indexOf('\\n$("auth").addEventListener')), ctx);  // no DOM, no boot
+vm.runInContext(src.slice(0, src.indexOf('\\n// ---- page wiring')), ctx);  // no DOM, no boot
 ctx.e = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 ctx.timeOrder = process.argv[4] === "time";
 process.stdout.write(JSON.stringify(vm.runInContext("S.ep = e; S.traceTime = timeOrder; traceView(e)", ctx)));
@@ -79,6 +79,27 @@ def render(tmp_path: Path, data: dict, order: str = "steps") -> str:
 
 
 needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+
+
+@needs_node
+def test_recorded_fit_selection_is_separate_from_the_cited_answer(tmp_path: Path, monkeypatch) -> None:
+    template = RENDER
+    monkeypatch.setitem(render.__globals__, "RENDER", template.replace("traceView(e)", "evidence(e)"))
+    data = payload()
+    data["steps"][1]["finished_rietveld"] = True
+    html = render(tmp_path, data)
+    assert 'data-act="recorded-fit" data-label="H1"' in html
+    assert "Show recorded fit" in html and "Cited fit" in html
+    monkeypatch.setitem(render.__globals__, "RENDER", template.replace("traceView(e)", "recordedFitPanel({recordedLabel:'H2',recordedFits:{H2:{error:'No matching curve'}}})"))
+    html = render(tmp_path, data)
+    assert "No matching curve" in html and "Judgments refer to the original answer" in html
+    window = {"center_deg": 13.1, "two_theta_deg": [13.0, 13.1, 13.2], "observed": [100, 110, 100],
+              "calculated": [99, 100, 99], "difference": [1, 10, 1]}
+    data["recorded_window"] = window
+    monkeypatch.setitem(render.__globals__, "RENDER", template.replace("traceView(e)", "zoomPlot(e, e.recorded_window)"))
+    html = render(tmp_path, data)
+    assert "Recorded fit window" in html and "13.10" in html and "(3)" in html
+    assert 'id="zoom"' not in html
 
 
 @needs_node

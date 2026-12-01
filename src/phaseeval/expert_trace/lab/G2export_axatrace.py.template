@@ -1,0 +1,46 @@
+"""AgentXRD trace step: a GSAS-II exporter that records the project's state as one step of the
+expert's trace (AXA-43zwk.17.4).
+
+Target path: src/axa/expert_trace/lab/G2export_axatrace.py, installed by
+axa.expert_trace.lab.gsasii.install into ~/.GSASII/exports/. GSAS-II loads it with
+__package__ "GSASII.exports" (GSASIIfiles.LoadExportRoutines), so it is never imported as part of
+the axa package. Its siblings axa_trace_gsasii.py and axa_trace_journal.py are loaded by path.
+"""
+
+import importlib.util
+import os
+import sys
+
+from .. import GSASIIfiles as G2fil
+
+
+def _sibling(name):
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py"))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+_sibling("axa_trace_journal")
+_recorder = _sibling("axa_trace_gsasii")
+
+
+class ExportAxaTrace(G2fil.ExportBaseclass):
+    def __init__(self, G2frame):
+        super().__init__(
+            G2frame=G2frame,
+            formatName="AXA trace step",
+            extension=".axatrace",
+            longFormatName="Record this project state as one AgentXRD trace step",
+        )
+        self.exporttype = ["project"]
+
+    def Exporter(self, event=None):
+        return _recorder.export_from_gui(self, event)
+
+    def Writer(self, gpx, filename=None):
+        """Scripted: G2sc.exportersByExtension["project"][".axatrace"].Writer(gpx). The trace
+        location comes from the project's pointer, not from `filename`."""
+        return _recorder.capture_project(gpx)

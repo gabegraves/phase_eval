@@ -83,8 +83,15 @@ def get_attempt_authenticator(request: Request) -> PrincipalAuthenticator:
 def authenticate_principal(
     authorization: Annotated[str | None, Header()] = None,
     authenticator: PrincipalAuthenticator = Depends(get_attempt_authenticator),
+    request: Request = None,
 ) -> Principal:
     try:
+        if request is not None:
+            from phaseeval.api.user_session import authenticate_user_session
+
+            principal = authenticate_user_session(request, authenticator)
+            if principal is not None:
+                return principal
         return authenticator.authenticate(authorization)
     except AuthenticationError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
@@ -105,6 +112,19 @@ def _call[R](function: Callable[..., R], /, *args: Any, **kwargs: Any) -> R:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except (CustodyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _timed(store: WorkbenchStore, principal: Principal, digest: str, timing: Any) -> None:
+    """Review timing on an expert action or record names a snapshot of the same pattern that this
+    rater may read (labels.LabelStore.timed), or the admin owner's case review packet of the same
+    root (case_review.timed), before anything is written or run."""
+    if timing is not None:
+        from phaseeval.workbench import case_review
+        from phaseeval.workbench.labels import LabelStore
+
+        root = store.lineage(principal, digest)[0][0]
+        if not case_review.timed(store, principal, timing, root=root):
+            LabelStore(store).timed(principal, timing, root=root)
 
 
 def _json(value: Any) -> Any:
@@ -150,6 +170,8 @@ def post_actions(parent: str, request: GestureRequest, store: Store, principal: 
     """{"attempts": [review.GestureStep, ...]}, one per step that ran: blind summaries only (D10).
     Runs synchronously: a DEV006 refit takes about 140 s. 409 on a key reused with different
     arguments; 422 for a human parse failure."""
+    for step in request.steps:
+        _call(_timed, store, principal, parent, step.timing)
     return {"attempts": _json(_call(store.gesture, principal, parent, request.steps))}
 
 
@@ -167,6 +189,7 @@ def get_path(digest: str, store: Store, principal: Authenticated) -> Any:
 def post_record(digest: str, request: RecordRequest, store: Store, principal: Authenticated) -> Any:
     """Notes and preferences (humans; 403 for agents and services, R29). Rubric labels are
     labels.py routes."""
+    _call(_timed, store, principal, digest, request.timing)
     return _json(_call(store.record, principal, digest, request))
 
 

@@ -93,9 +93,75 @@ def test_an_executor_record_the_import_did_not_bind_is_not_served(bench: Bench) 
     assert body["executor"] is None and body["shown"]
 
 
+def test_method_trace_retains_recorded_failure_when_no_observation_returned(bench: Bench) -> None:
+    data = json.loads(_trajectory(_sha(EXECUTOR)))
+    data["steps"][-1]["tool_calls"][0]["outcome"] = "failure"
+    data["steps"][-1]["observation"]["results"] = []
+    snap = _snap(bench, [json.dumps(data).encode()], "task-dev900__failedcall")
+    response = bench.get(RATER_A, f"/snapshots/{snap}/trajectory-review")
+    assert response.status_code == 200, response.text
+    call = response.json()["trace"][-1]["calls"][0]
+    assert call["outcome"] == "failure" and call["output"] == ""
+
+
 def test_the_full_call_has_the_reviews_gate_and_a_missing_call_is_not_found(bench: Bench) -> None:
     snap = _snap(bench, [_trajectory(_sha(EXECUTOR)), EXECUTOR], "task-dev900__gate")
     assert bench.get(RATER_B, f"/snapshots/{snap}/trace/0").status_code == 403
     assert bench.get(None, f"/snapshots/{snap}/trace/0").status_code in (401, 403)
     assert bench.get(RATER_A, f"/snapshots/{snap}/trace/7").status_code == 404
     assert bench.get(OWNER, f"/snapshots/{snap}/trace/0").status_code in (200, 403)
+
+
+def test_recorded_fit_opens_bound_native_curves_without_rewriting_answer(bench: Bench, monkeypatch) -> None:
+    from phaseeval.workbench import snapshot
+
+    # The authorization fixture has no acquisition manifest. Fit receipts stay real and bound.
+    monkeypatch.setattr(snapshot, "_brief", lambda *args: {})
+    working_dir = "/jobs/u6-dev900/H2/fit"
+    request = {"pattern_sha256": CASE.pattern.sha256, "candidates": [{"candidate_id": "CIF000001"}], "config": {"working_dir": working_dir}}
+    result = {"working_dir": working_dir, "refinement_failed": False, "pawley": {}, "rietveld": {
+        "rwp": 7.5, "gof": 1.4, "phases": [{"phase_id": "CIF000001", "weight_fraction": 100.0}]}}
+    rows = [(10 + i / 10, 100 + i, 99 + i, 2, 97 + i) for i in range(200)]
+    dia = (f"TITEL={working_dir}/DEV900_rietveld STRUC[1]=CIF000001\n" + "\n".join(" ".join(map(str, row)) for row in rows)).encode()
+    curve = ("two_theta,observed,calculated,difference\n" + "\n".join(f"{t},{o},{c},{o-c}" for t, o, c, _, _ in rows)).encode()
+    snap = _snap(bench, [json.dumps(request).encode(), json.dumps(result).encode(), dia, curve], "task-dev900__competing")
+    before = bench.get(RATER_A, f"/snapshots/{snap}/review").json()
+    url = f"/snapshots/{snap}/recorded-fits/H2"
+    response = bench.get(RATER_A, url)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["kind"] == "recorded_fit" and body["read_only"]
+    assert body["answer"] is None and body["answered"] is False
+    assert body["fit"]["rwp"] == 7.5 and body["fit"]["curve_sha256"] == _sha(curve)
+    assert body["fit"]["calculated"][0] == 99
+    assert body["fit"]["phase_curves"]["CIF000001"][0] == 97
+    assert "qwen" not in response.text and "/jobs/" not in response.text
+    assert bench.get(RATER_A, f"/snapshots/{snap}/review").json() == before
+    assert bench.get(RATER_B, url).status_code == 403
+    assert bench.get(None, url).status_code in (401, 403)
+    assert bench.get(RATER_A, url + "-missing").status_code == 404
+    without_curve = _snap(bench, [json.dumps(request).encode(), json.dumps(result).encode(), dia], "task-dev900__missingcurve")
+    assert bench.get(RATER_A, f"/snapshots/{without_curve}/recorded-fits/H2").status_code == 404
+    partial = {**result, "refinement_failed": True, "failure_reason": "Pawley timed out",
+               "pawley": {**result["rietveld"], "converged": False, "rexp": 0, "gof": 0}, "rietveld": None}
+    partial_snap = _snap(bench, [json.dumps(request).encode(), json.dumps(partial).encode(),
+                                dia.replace(b"_rietveld", b"_pawley"), curve], "task-dev900__partial")
+    response = bench.get(RATER_A, f"/snapshots/{partial_snap}/recorded-fits/H2")
+    assert response.status_code == 200, response.text
+    partial_body = response.json()
+    assert partial_body["refinement_failed"] and partial_body["converged"] is False
+    assert partial_body["fit"]["stage"] == "pawley" and partial_body["answer"] is None
+    assert partial_body["fit"]["phase_detail"][0]["weight_percent"] is None
+    assert partial_body["fit"]["gof"] is None
+
+
+def test_recorded_lattice_shift_uses_the_same_solver_setting() -> None:
+    from phaseeval.workbench.snapshot import CifInfo, Library, _recorded_fit, lattice_rows
+
+    library = Library({"MoO3": "MoO3"}, {"MoO3": CifInfo("Pnma", {"a":3.92,"b":13.94,"c":3.66})})
+    result = {"rietveld": {"phases": [{"phase_id":"MoO3", "weight_fraction":41.61,
+        "lattice_params_initial":{"a":13.94,"b":3.66,"c":3.92},
+        "lattice_params":{"a":13.858,"b":3.6966,"c":3.9592}}]}}
+    row = lattice_rows(_recorded_fit("H1", result, None), library)[0]
+    assert row["max_abs_axis_shift_pct"] == 1.0
+    assert row["shifts_pct"]["a"] == -0.588

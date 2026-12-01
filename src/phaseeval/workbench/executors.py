@@ -16,6 +16,7 @@ no executor or an executor has no executing verb.
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
 import os
@@ -33,6 +34,7 @@ from typing import Any, Literal, get_args
 
 import numpy as np
 
+from phaseeval.source_version import git_output
 from phaseeval.refinement.bgmn import result_parser
 from phaseeval.refinement.bgmn.backend import BGMNBackend
 from phaseeval.refinement.bgmn.control_file import _DEVICES_DIR
@@ -61,6 +63,7 @@ from .model import (
     PhaseInput,
     Radiation,
     Refine,
+    RefinementControls,
     RefineResult,
     Refused,
     ReplayEnvironment,
@@ -124,10 +127,11 @@ def refinement_config(
     n_threads: int,
     instrument_profile: str,
     wavelength: str | float,
+    controls: RefinementControls | None = None,
 ) -> RefinementConfig:
     """The physics/refine.py config. BGMN reads the profile and wavelength only from the
     config (backend.py:888, control_file.py:530), never from RefinementInput."""
-    return RefinementConfig(
+    config = RefinementConfig(
         n_threads=n_threads,
         working_dir=workdir,
         prefer_tmpfs=False,
@@ -137,6 +141,25 @@ def refinement_config(
         instrument_profile=instrument_profile,
         wavelength=wavelength,
     )
+    if controls is not None:
+        config.background_order = controls.background_order
+        config.fit_range = controls.fit_range
+        for name in ("eps1", "eps2"):
+            setting = getattr(controls, name)
+            if setting is not None:
+                setattr(config, name, setting.bgmn())
+        for candidate, phase in controls.phases.items():
+            override = {}
+            if phase.lattice_range is not None:
+                override["lattice_range"] = phase.lattice_range
+            for name in ("k1", "k2", "b1"):
+                setting = getattr(phase, name)
+                if setting is not None:
+                    override[name] = setting.bgmn()
+            if phase.preferred_orientation is not None:
+                override["gewicht"] = "0_0" if phase.preferred_orientation == "none" else "SPHAR4"
+            config.phase_stage_overrides[candidate] = {stage: dict(override) for stage in STAGES}
+    return config
 
 
 def recipe_digest(config: Mapping[str, object]) -> str:
@@ -161,13 +184,14 @@ def _sha256_file(path: Path) -> str:
 
 
 def resolve_recipe(
-    recipe: RecipeName, *, n_threads: int, instrument_profile: str, wavelength: str | float
+    recipe: RecipeName, *, n_threads: int, instrument_profile: str, wavelength: str | float,
+    controls: RefinementControls | None = None,
 ) -> ResolvedRecipe:
     """The recipe as BGMN will read it. Raises FileNotFoundError when the profile's .geq or
     .ger is not in src/phaseeval/refinement/data/devices/, where copy_instrument_profile looks."""
     config = refinement_config(
         Path("."), recipe=recipe, n_threads=n_threads, instrument_profile=instrument_profile,
-        wavelength=wavelength,
+        wavelength=wavelength, controls=controls,
     )
     return ResolvedRecipe(
         recipe=recipe,
@@ -177,17 +201,12 @@ def resolve_recipe(
         geq_sha256=_sha256_file(_DEVICES_DIR / f"{instrument_profile}.geq"),
         ger_sha256=_sha256_file(_DEVICES_DIR / f"{instrument_profile}.ger"),
         bgmn_wavelength=wavelength,
+        controls=controls,
     )
 
 
 def _git(*args: str) -> str | None:
-    try:
-        done = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), *args], capture_output=True, text=True, check=False, timeout=30
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return done.stdout.strip() if done.returncode == 0 else None
+    return git_output(REPO_ROOT, *args)
 
 
 def git_blob_sha(data: bytes) -> str:
@@ -216,7 +235,7 @@ def capture_environment(backend: BackendIdentity) -> ReplayEnvironment:
     os.environ. Outside a git checkout the source counts as dirty, since nothing shows it
     is not."""
     git_sha = _git("rev-parse", "HEAD")
-    status = _git("status", "--porcelain", "--untracked-files=no", "--", "src/axa")
+    status = _git("status", "--porcelain", "--untracked-files=no", "--", "src/phaseeval")
     packages = []
     for name in REPLAY_PACKAGES:
         try:
@@ -407,6 +426,7 @@ def run_recipe(
             n_threads=recipe.bgmn_threads,
             instrument_profile=recipe.instrument_profile,
             wavelength=recipe.bgmn_wavelength,
+            controls=recipe.controls,
         )
         inputs = workdir / "input"
         inputs.mkdir()
@@ -426,6 +446,7 @@ def run_recipe(
         n_threads=resolved.bgmn_threads,
         instrument_profile=resolved.instrument_profile,
         wavelength=resolved.bgmn_wavelength,
+        controls=resolved.controls,
     )
     request = RefinementInput(
         pattern_path=pattern_path,
@@ -521,6 +542,8 @@ def refine(ctx: ExecutionContext, action: Refine) -> ExecutorResult:
     if hypothesis is None or not hypothesis.phases:
         return Refused(reason_code="no_phases", detail="the parent state has no phase set to refine"), tool, (), {}
     library = {entry.candidate_id: entry for entry in ctx.case.candidates}
+    if action.controls and set(action.controls.phases) - set(hypothesis.phases):
+        return Refused(reason_code="candidate_not_in_hypothesis", detail="parameter controls must name phases in the parent hypothesis"), tool, (), {}
     unknown = [candidate for candidate in hypothesis.phases if candidate not in library]
     if unknown:
         detail = f"not in this case's candidate library: {', '.join(unknown)}"
@@ -534,12 +557,18 @@ def refine(ctx: ExecutionContext, action: Refine) -> ExecutorResult:
         PhaseInput(candidate_id=candidate, cif_sha256=library[candidate].cif.sha256) for candidate in hypothesis.phases
     )
     inputs = (BlobDigest(ctx.case.pattern.sha256), *(BlobDigest(phase.cif_sha256) for phase in phases))
+    if action.controls and action.controls.fit_range:
+        xy = np.loadtxt(io.BytesIO(ctx.read_blob(inputs[0])))
+        lo, hi = action.controls.fit_range
+        if lo < xy[:, 0].min() or hi > xy[:, 0].max() or np.count_nonzero((xy[:, 0] >= lo) & (xy[:, 0] <= hi)) < 2:
+            return Refused(reason_code="invalid_fit_range", detail="fit limits must lie inside the measured range and contain at least two points"), tool, inputs, {}
     try:
         recipe = resolve_recipe(
             action.recipe,
             n_threads=LIVE_BGMN_THREADS,
             instrument_profile=profile.instrument_profile,
             wavelength=bgmn_wavelength(ctx.state.measurement.radiation.value),
+            controls=action.controls,
         )
     except FileNotFoundError as error:
         return InfraFailed(cause="executor_unavailable", detail=str(error)), tool, (), {}

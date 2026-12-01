@@ -1,0 +1,150 @@
+{
+  "$defs": {
+    "AgentGradeInput": {
+      "additionalProperties": false,
+      "properties": {
+        "snapshot": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Snapshot",
+          "type": "string"
+        },
+        "rater_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Rater Id",
+          "type": "string"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "rubric_version": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Rubric Version",
+          "type": "string"
+        },
+        "run_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Run Id",
+          "type": "string"
+        },
+        "created_at_utc": {
+          "format": "date-time",
+          "title": "Created At Utc",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "cannot_assess"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "judgments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Judgment"
+          },
+          "title": "Judgments",
+          "type": "array"
+        }
+      },
+      "required": [
+        "snapshot",
+        "rater_id",
+        "model",
+        "rubric_version",
+        "run_id",
+        "created_at_utc",
+        "verdict",
+        "reason"
+      ],
+      "title": "AgentGradeInput",
+      "type": "object"
+    },
+    "Judgment": {
+      "additionalProperties": false,
+      "properties": {
+        "criterion": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Criterion",
+          "type": "string"
+        },
+        "target": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "fail",
+            "cannot_assess"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "phase_id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Phase Id"
+        }
+      },
+      "required": [
+        "criterion",
+        "target",
+        "verdict",
+        "reason"
+      ],
+      "title": "Judgment",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "agent-grade-import.v1",
+      "default": "agent-grade-import.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "grades": {
+      "items": {
+        "$ref": "#/$defs/AgentGradeInput"
+      },
+      "minItems": 1,
+      "title": "Grades",
+      "type": "array"
+    }
+  },
+  "required": [
+    "grades"
+  ],
+  "title": "AgentImport",
+  "type": "object",
+  "$id": "schemas/agent-grade-import.v1.json"
+}

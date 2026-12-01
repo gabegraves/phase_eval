@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data review · PhaseEval</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script>try{const t=localStorage.getItem("phaseeval.theme");document.documentElement.dataset.theme=t==="dark"||t==="light"?t:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"}catch{document.documentElement.dataset.theme="light"}</script>
+<link rel="stylesheet" href="/workbench/assets/workbench.css">
+<style>
+.data-review {max-width:1200px;margin:auto} .data-review h1 {font-size:25px;margin:20px 0 8px}
+.data-review p {line-height:1.6} .data-review .body {padding:16px}
+.data-review table {width:100%;border-collapse:collapse} .data-review th,.data-review td {padding:12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.data-review th {font-size:12px} .data-review .scroll {overflow-x:auto}
+.data-review dl.facts {margin:16px 0;padding:12px 16px;gap:6px 18px;align-items:baseline;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.data-review .actions {display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.data-review textarea {width:100%;box-sizing:border-box;min-height:110px;padding:12px;font:inherit}
+.data-review pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:480px;overflow:auto;padding:12px;background:var(--surface)}
+.data-review .stamp {font-size:12px;overflow-wrap:anywhere;color:var(--ink-3)}
+.data-review .hold {padding:12px 16px;background:var(--hold-soft);border-left:3px solid var(--hold);margin:16px 0}
+.data-review .session {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.data-review .error {color:var(--no)} .data-review .saved {color:var(--pass)}
+.data-review .check {display:flex;gap:10px;align-items:flex-start;line-height:1.5;margin:15px 0}
+.data-review .check input {margin-top:4px} .data-review details summary {cursor:pointer;padding:12px;font-weight:600}
+.data-review details.version {margin:6px 0 0;font-size:13px;color:var(--ink-3)} .data-review details.version summary {padding:4px 0;font-weight:400}
+.data-review details.version b {color:var(--ink-2);font-weight:500} .data-review .hash {display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:2px 0 4px}
+.data-review .hash code {overflow-wrap:anywhere;color:var(--ink-2)}
+.data-review .queue-note {margin:8px 0;padding:8px 12px;font-size:13px;background:var(--accent-soft);border-radius:var(--radius)} .data-review .queue-note:empty {display:none}
+.data-review [hidden] {display:none} .data-review .mono {overflow-wrap:anywhere} .data-review .tracking h4 {font-size:13.5px;margin:14px 0 4px}
+.data-review .tracking dl.kv {grid-template-columns:180px minmax(0,1fr);align-items:baseline;margin:0}
+.data-review .tracking details summary {padding:8px 0} .data-review #stop-note:empty {display:none}
+.data-review .tone-live {color:var(--pass);font-weight:600} .data-review .tone-stale {color:var(--hold);font-weight:600} .data-review .tone-bad {color:var(--no);font-weight:600}
+.data-review .stop {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 4px}
+.data-review .stop input {flex:1 1 240px;min-height:32px;padding:4px 10px;border:1px solid var(--btn-border);border-radius:var(--radius);background:var(--paper)}
+.data-review a {color:var(--accent)} .data-review select {max-width:100%;display:block;width:100%} .data-review .panel {margin:16px 0} .data-review table {min-width:650px} .data-review .row-links {display:flex;gap:12px;white-space:nowrap}
+.data-review .counts {font-weight:600} .data-review .row-tools {display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 8px} .data-review .row-tools input {flex:1 1 260px}
+.data-review .row-tools .seg button,.data-review .row-tools input,.data-review .row-links a,.data-review details.badge>summary,.data-review #langfuse-connect {min-height:40px}
+.data-review .row-links a {display:inline-flex;align-items:center} .data-review .ids {display:block;margin-top:4px;font-size:12px;color:var(--ink-3)}
+.data-review details.badge {display:inline-block;margin:0 4px 4px 0;vertical-align:top} .data-review details.badge[open] {display:block}
+.data-review details.badge>summary {display:inline-flex;align-items:center;padding:0;font-weight:400;list-style:none} .data-review details.badge>summary::-webkit-details-marker {display:none}
+.data-review details.badge .why {margin:2px 0 8px;font-size:12.5px;line-height:1.5;max-width:48ch} .data-review td.checks {min-width:200px} .data-review td.sample {min-width:240px} .data-review td .row-links {flex-direction:column;gap:0} .data-review .peak {display:block}
+.data-review .task h4 {font-size:13px;margin:12px 0 4px;color:var(--ink-2)} .data-review .task h4:first-child {margin-top:0}
+.data-review .task .text {white-space:pre-wrap;margin:0} .data-review .task .question {font-size:16px;line-height:1.5}
+.data-review .task .group {margin:16px 0 0;padding-top:10px;border-top:1px solid var(--line-soft);font-size:12px;font-weight:600;color:var(--ink-3);text-transform:uppercase;letter-spacing:.04em}
+.data-review .task-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:0 24px} .data-review .task ol {margin:0;padding-left:22px}
+.data-review .pair {display:grid;grid-template-columns:auto auto;gap:2px 12px;align-items:baseline;justify-content:start} .data-review .pair .num {text-align:right}
+@media(pointer:coarse){.data-review .row-tools .seg button,.data-review .row-tools input,.data-review .row-links a,.data-review details.badge>summary,.data-review #langfuse-connect{min-height:44px}}
+@media(max-width:650px){.data-review th,.data-review td{padding:8px}.data-review .topbar{flex-wrap:wrap}.data-review .row-links{flex-direction:column;gap:4px}.data-review dl.kv,.data-review .tracking dl.kv{grid-template-columns:1fr;gap:0}.data-review dl.kv dd{margin-bottom:8px}}
+</style>
+</head>
+<body><div class="wrap data-review">
+<header class="topbar"><span class="logo"><img class="logo-mark" src="/workbench/assets/phaseeval-mark.svg" alt="" width="50" height="22">PhaseEval</span><nav class="owner-links" aria-label="Other workflows"><a class="qbtn" href="/data-review" aria-current="page">Data review</a><a class="qbtn" href="/data-review/case-manifest">Case manifest sign-off</a><a class="qbtn" href="/workbench">PXRD review</a><a class="qbtn" href="/workbench?kind=case-review">Case review</a><a class="qbtn" id="giwaxs-link" href="/workbench?kind=giwaxs" hidden>GIWAXS review</a><a class="qbtn" href="/scorecard">Scorecard</a><a class="qbtn" id="mlflow-link" href="/native/mlflow/" hidden>MLflow</a></nav><span class="session" id="session"></span><button type="button" class="qbtn theme-btn" id="theme-toggle" aria-pressed="false" aria-label="Dark mode" title="Dark mode"><svg class="sun" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M3 13l1.4-1.4M11.6 4.4 13 3"/></svg><svg class="moon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1Z"/></svg></button></header>
+<p id="status" role="status" aria-live="polite"></p>
+<label id="picker-label" hidden>Review packet <select id="picker"></select></label>
+<div id="version"></div>
+<p id="queue-note" class="queue-note" role="status" aria-live="polite"></p>
+<main id="content"></main>
+</div>
+<script src="/workbench/assets/user-session.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), session=window.PhaseEvalSession;
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const states={unreviewed:'Awaiting your review',hold:'On hold',cannot_assess:'Cannot assess yet',request_changes:'Changes requested',approve_evaluation:'Data approved for the stated evaluation scope',approve_training:'SFT data approved'};
+// v2 packets state one frozen training use. The importer accepts only F8 SFT selections.
+// A GIXRD run packet takes a v1 decision: evaluation use at most, never SFT or RL.
+const PACKETS=['data-review-packet.v1','data-review-packet.v2','diagnostic-review-packet.v1','grazing-task-review.v1','gixrd-correction-review-packet.v1','gixrd-run-review-packet.v1','gixrd-calibration-source-packet.v1','gixrd-calibration-comparison-packet.v1'],uses={sft_target:'SFT data',sft_correction_records:'Retrospective correction records for SFT preparation'};
+const short=d=>d.slice(0,8)+'…'+d.slice(-8);
+let current=null,pending=null,saving=false;
+// epoch changes on sign out, so a response from the old session is dropped. loadSeq drops a
+// packet response once the owner has chosen another packet.
+let epoch=0,loadSeq=0,pollTimer=null,polling=false,known=null,queueError='',queueGone=false,queueChanged=false,trackTimer=null,trackAbort=null;
+const fresh=new Set();
+// The theme the review page uses, shared through localStorage phaseeval.theme.
+const themeButton=$('theme-toggle'),showTheme=()=>themeButton.setAttribute('aria-pressed',String(document.documentElement.dataset.theme==='dark'));
+themeButton.addEventListener('click',()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('phaseeval.theme',t);}catch{}showTheme();});showTheme();
+async function api(path,body){
+ const r=await session.fetch('/api/attempts/data-review'+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});
+ if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(r.status===403?'Owner data review needs the owner session.':typeof e.detail==='string'?e.detail:Array.isArray(e.detail)?validationText(e.detail):JSON.stringify(e.detail||r.status));}
+ const found=await r.json();
+ if(!session.user)throw Error('Signed out.');
+ return found;
+}
+// A validation refusal in words: the field and its reason, never the raw rows.
+function validationText(rows){
+ const field=d=>[...(d.loc||[])].reverse().find(x=>typeof x==='string'&&x!=='body');
+ return [...new Set(rows.map(d=>{const f=field(d),m=d.type==='missing'?'is required':String(d.msg||'is not valid').replace(/^Value error, /,'');
+  const t=f?f[0].toUpperCase()+f.slice(1).replaceAll('_',' ')+(d.type==='missing'?' ':': ')+m:m;return /[.!?]$/.test(t)?t:t+'.';}))].join(' ');
+}
+function message(text,error=false){$('status').textContent=text;$('status').className=error?'error':'saved';}
+function draftKey(digest=current.digest){return 'phaseeval.data-review.draft.'+digest;}
+function render(){
+ const {packet:p,digest,history}=current,last=history.at(-1)?.record,decision=last?.decision||'unreviewed',open=current.trackOpen||{};
+ const correction=p.schema_version==='gixrd-correction-review-packet.v1';
+ const synthetic=correction?p.source_packet.synthetic:p.synthetic;
+ const gixrd=p.schema_version==='gixrd-run-review-packet.v1',diagnostic=['diagnostic-review-packet.v1','grazing-task-review.v1'].includes(p.schema_version)||((gixrd||correction)&&synthetic);
+ const state=correction&&decision==='approve_training'?'Correction-record export approved':states[decision];
+ const sel=p.training_selection,approved=decision==='approve_evaluation'||decision==='approve_training';
+ const hold=synthetic?'Synthetic software example. This packet cannot approve evaluation, SFT or RL use.':correction?'Retrospective correction records only. Scientific acceptance is unknown. This approval does not permit trainer admission, evaluation or RL.'
+  :diagnostic?'Diagnostic review only. This packet cannot approve evaluation, SFT or RL use.':sel?`${approved?'':'No SFT training may use this selection until you approve it. '}This packet cannot approve evaluation or RL use.`
+  :gixrd?`${approved?'':'No evaluation may use this run until you approve it. '}This packet cannot approve SFT or RL use. SFT needs a separate reviewed selection. RL is on hold.`
+  :`${approved?'':'No evaluation may use this data until you approve it. '}Training requires separate approval.`;
+ $('version').innerHTML=`<details class="version"><summary>Dataset version <b>${esc(p.dataset_version)}</b> · Packet SHA-256 <span class="mono">${esc(short(digest))}</span></summary><div class="hash"><code class="mono" id="packet-sha">${esc(digest)}</code><button type="button" class="qbtn small" data-copy-sha>Copy SHA-256</button><span class="stamp" id="copy-status" role="status"></span></div></details>`;
+ const facts=`<dl class="kv facts">${Object.entries(p.facts).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+ // A grazing task leads with its question. Its one linked analysis replaces the attempt table.
+ const head=p.task?`<h1>${esc(p.title)}</h1>
+ <div class="hold"><b>${esc(states[decision])}.</b> ${hold}</div>
+ ${taskHtml(p.task)}
+ <section class="panel"><h3>Sample and linked evidence</h3><div class="body"><p class="counts" id="counts" role="status" aria-live="polite"></p>
+ <div class="scroll"><table><thead><tr><th>Specimen</th><th>Frozen analysis</th><th>Scientific review</th><th>Open</th></tr></thead><tbody id="rows-body"></tbody></table></div>${facts}</div></section>`
+ :correction?`<h1>${esc(p.title)}</h1><p>${esc(p.purpose)}</p><div class="hold"><b>${esc(state)}.</b> ${hold}</div>${facts}${selectionHtml(sel)}<section class="panel"><h3>Executed corrections</h3><div class="body"><p id="counts" role="status"></p><table><thead><tr><th>Original attempt</th><th>Executed correction</th><th>Reason</th><th>Scientific acceptance</th><th>Open</th></tr></thead><tbody id="rows-body"></tbody></table><p><button class="qbtn" id="correction-export" data-correction-export ${decision==='approve_training'&&!synthetic?'':'disabled'}>Export correction records</button></p><p id="correction-export-status" role="status"></p></div></section>`
+ :gixrd?`<h1>${esc(p.title)}</h1><p>${esc(p.purpose)}</p>
+ <div class="hold"><b>${esc(states[decision])}.</b> ${hold}</div>
+ <section class="panel"><h3>Measurement, agent run and your review records</h3><div class="body"><p class="counts" id="counts" role="status" aria-live="polite"></p>
+ <p>Inspect the profile, the agent's attempts and every tool call in GIXRD review. New feedback or judgments there need a new packet before their use is decided.</p>
+ <div class="scroll"><table><thead><tr><th>Specimen</th><th>Agent run</th><th>Your tool-call feedback</th><th>Your judgment</th><th>Open</th></tr></thead><tbody id="rows-body"></tbody></table></div>${facts}</div></section>`
+ :`<h1>${esc(p.title)}</h1><p>${esc(p.purpose)}</p>
+ <div class="hold"><b>${esc(states[decision])}.</b> ${hold}</div>
+ <p class="counts" id="counts" role="status" aria-live="polite"></p>
+ ${facts}
+ ${sel?selectionHtml(sel):''}
+ <section class="panel"><h3>Review each attempt</h3><div class="body"><p>Record scientific judgments and corrections in each attempt's review, then ${diagnostic?'record diagnostic feedback':'decide data use'} below.</p>
+ <div class="row-tools"><span class="seg" role="group" aria-label="Show attempts">${ROW_FILTERS.map(([v,l])=>`<button type="button" data-row-filter="${v}" aria-pressed="false">${l}</button>`).join('')}</span><input type="search" id="row-search" placeholder="Search sample, case, attempt or phase" aria-label="Search attempts" autocomplete="off"></div>
+ <p class="stamp" id="rows-shown" role="status"></p>
+ <div class="scroll"><table><thead><tr><th>Sample</th><th>Answer</th><th>Fit</th><th>Checks</th><th>Your review</th><th>Open</th></tr></thead><tbody id="rows-body"></tbody></table></div></div></section>`;
+ $('content').innerHTML=`${head}
+ <details class="panel"><summary>Frozen source records · ${p.files.length} file${p.files.length===1?'':'s'}</summary><div class="body"><p>These files are bound to this packet. New inputs or feedback require a new packet before their use is approved.</p>${p.files.map(f=>`<details data-file="${f.sha256}"><summary>${esc(f.title)}</summary><div class="body"><span class="stamp">${esc(f.name)} · SHA-256 ${f.sha256}</span><pre>Open to load the frozen file.</pre><button class="qbtn" data-download="${f.sha256}">Download</button></div></details>`).join('')}</div></details>
+ <section class="panel" id="decision"><h3>${diagnostic?'Record diagnostic feedback':'Decide data use'}</h3><div class="body"><p><b>Proposed use:</b> ${esc(p.approval_scope)}</p><p>${diagnostic?'Feedback here does not approve data use.':'This decision covers data use only, not whether the science is correct.'} If you are unsure, choose Cannot assess yet and describe the missing evidence. You do not need to guess a scientific answer.</p>
+ <label for="note">Feedback or changes needed</label><textarea id="note" placeholder="Record data concerns, exclusions, or conditions for approval."></textarea><span class="stamp" id="draft-status"></span>
+ <label class="check" ${diagnostic?'hidden':''}><input id="reviewed" type="checkbox"><span>${correction?'I reviewed the exact correction records, reasons and exclusions for SFT preparation. This decision does not approve trainer admission.':sel?'I reviewed this selection, including its exclusions, and approve it for the stated SFT use.':gixrd?'I reviewed this packet\'s measurement, agent run and review records and approve them for the stated evaluation use.':'I reviewed this packet\'s data and approve it for the stated evaluation use.'}</span></label>
+ <p class="counts" id="decision-counts"></p><p id="would-not"></p>${diagnostic?'':'<p class="error" id="approve-hint" role="status"></p>'}
+ <div class="actions"><button class="qbtn" data-decision="hold" aria-describedby="no-launch">Save feedback · keep on hold</button><button class="qbtn" data-decision="cannot_assess" aria-describedby="no-launch">Cannot assess yet</button><button class="qbtn" data-decision="request_changes" aria-describedby="no-launch">Request changes</button>${diagnostic?'':sel
+  ?`<button class="btn" data-decision="approve_training" data-approve aria-describedby="no-launch" disabled>${correction?'Approve correction-record export':'Approve selection for SFT'}</button>`
+  :'<button class="btn" data-decision="approve_evaluation" data-approve aria-describedby="no-launch" disabled>Approve data for stated evaluation</button>'}</div>
+ <p class="muted" id="no-launch">Saving records a decision for packet ${esc(short(digest))} only. It starts no evaluation, training or other job.</p>
+ <details><summary>Decision history (${history.length})</summary>${history.map(x=>`<p><b>${esc(correction&&x.record.decision==='approve_training'?'Correction-record export approved':states[x.record.decision])}</b> · ${esc(x.record.decided_by)} · ${esc(x.record.created_at_utc)}<br>${esc(x.record.note)}</p>`).join('')||'<p>No owner decision has been recorded.</p>'}</details></div></section>
+ <details class="panel"><summary>Assistant audit findings · ${p.checks.length} checks</summary><div class="body"><p>Assistant audit findings. These are not your scientific judgments or evidence of measured improvement.</p><div class="scroll"><table><thead><tr><th>Check</th><th>Current evidence</th><th>Still needed</th></tr></thead><tbody>${p.checks.map(c=>`<tr><td><b>${esc(c.check_id)} · ${esc(c.title)}</b><br><span class="stamp">${esc(c.status.replaceAll('_',' '))}</span></td><td>${esc(c.evidence)}</td><td>${esc(c.next_step)}</td></tr>`).join('')}</tbody></table></div></div></details>
+ <details class="panel" data-track="controls"${open.controls?' open':''}><summary>Run controls</summary><div class="body">${sel&&!correction?trackingHtml(sel):''}<p><button type="button" class="qbtn" id="langfuse-connect">Langfuse</button></p></div></details>`;
+ let draft;try{draft=JSON.parse(sessionStorage.getItem(draftKey())||'null');}catch{}
+ $('note').value=draft?.note??'';
+ if(draft)$('draft-status').textContent='Unsaved feedback restored in this tab.';
+ if(sel){if(current.manifest?.ok)showManifest();else loadManifest(current);if(!correction){$('stop-reason').value=current.stopReason||'';showTracking();}}
+ showRows();
+}
+// One row per attempt from GET .../rows: the frozen snapshot, its case manifest and the
+// owner-rater's own records. Judgments are recorded in the workbench, never on this page.
+const ROW_FILTERS=[['all','All'],['needs','Needs review'],['flagged','Flagged'],['reviewed','Reviewed']];
+const VERDICTS={would_sign:'Would sign',would_not_sign:'Would not sign',unresolved:'Unresolved'},VERDICT_RANK={would_not_sign:0,unresolved:1,would_sign:2};
+const METHODS={pass:'Method pass',fail:'Method fail',defer:'Method deferred'};
+const CHECK_CHIPS={pass:['pass','pass'],flag:['stop','flag'],not_computable:['none','not computable']};
+const STAGES={pawley:'Pawley',rietveld:'Rietveld',rietveld_lattice:'Rietveld, lattice',rietveld_profile:'Rietveld, profile'};
+const fixed=(v,d)=>typeof v==='number'&&isFinite(v)?v.toFixed(d):'n/a',idText=x=>/^[0-9a-f]{64}$/.test(x)?short(x):String(x);
+const SUB={'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆'};
+// As workbench.js sgShort: 'P3_12_1 (152)' -> 'P3₁2₁'.
+function sgShort(sg){const s=String(sg||'').replace(/\s*\((?:no\.?\s*)?\d+\)$/i,'');return s.replace(/^([PCIFAR])1(.+)1$/,'$1$2').replace(/_?([2346])_?([1-5])/g,(m,a,b)=>a+(SUB[b]||b));}
+const flagged=r=>r.checks.some(c=>c.status==='flag');
+// Rows that need a human first: flagged (largest residual peak first), then not computable, then
+// unreviewed in packet order. Signed-off rows last: would not sign, unresolved, would sign.
+function rowGroup(r){return r.review.signoff?3:flagged(r)?0:r.checks.some(c=>c.status==='not_computable')?1:2;}
+function sortRows(items){
+ const peak=r=>r.residual_max_pct??-1;
+ return items.map((r,i)=>({r,i,g:rowGroup(r)})).sort((a,b)=>a.g-b.g||(a.g===0?peak(b.r)-peak(a.r):a.g===3?VERDICT_RANK[a.r.review.signoff]-VERDICT_RANK[b.r.review.signoff]:0)||a.i-b.i).map(x=>x.r);
+}
+// Same rule as the workbench rail: every word appears in the row's text.
+function rowMatches(r,query,filter){
+ if(filter==='needs'&&r.review.signoff||filter==='reviewed'&&!r.review.signoff||filter==='flagged'&&!flagged(r))return false;
+ const text=[r.sample,r.case_id,r.attempt_id,...r.phases.map(p=>p.formula)].join(' ').toLowerCase();
+ return String(query).toLowerCase().split(/\s+/).filter(Boolean).every(w=>text.includes(w));
+}
+function reviewCounts(items){
+ const n=v=>items.filter(r=>r.review.signoff===v).length,judged=items.filter(r=>r.review.signoff).length;
+ return {total:items.length,judged,sign:n('would_sign'),not:n('would_not_sign'),unresolved:n('unresolved'),open:items.length-judged};
+}
+const countsText=c=>`${c.total} attempt${c.total===1?'':'s'}. ${c.judged} judged. ${c.sign} would sign, ${c.not} would not sign, ${c.unresolved} unresolved. ${c.open} not yet reviewed.`;
+function referenceText(r){
+ const ref=r.reference;if(!r.review.signoff)return '';
+ if(ref?.state==='none_on_file')return 'No reference on file';
+ if(!ref?.phases)return 'Reference opens after every attempt on this pattern is signed off.';
+ const m=ref.match,list=ref.phases.map(p=>p.formula).join(', ')||'no phase';
+ return `Reference ${list} · ${m.phase_list_exact?'phase list matches':`phase list differs (missed ${m.missed.join(', ')||'none'}; extra ${m.extra.join(', ')||'none'})`}`;
+}
+// The frozen task text, grouped as the workbench form groups it. Proposed text, never accepted criteria.
+function taskHtml(t){
+ const part=(h,body)=>`<div><h4>${h}</h4>${body}</div>`,text=x=>`<p class="text">${esc(x)}</p>`;
+ return `<section class="panel task"><h3>Task definition <span class="hint">Proposed. Not accepted by an independent scientist.</span></h3><div class="body">
+ <h4>Scientific question</h4><p class="text question">${esc(t.question)}</p>
+ <p class="group">Expected work</p><div class="task-grid">${part('Required output',text(t.required_output))}${part('Analysis stages',`<ol>${t.stages.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`)}</div>
+ <p class="group">Grading boundaries</p><div class="task-grid">${part('Accepted alternatives',text(t.accepted_alternatives))}${part('Unresolved cases',text(t.unresolved_cases))}</div></div></section>`;
+}
+// A GIXRD run row: the frozen run and the owner's frozen review records. Inspection happens in /gixrd.
+function gixrdRowHtml(r){
+ const f=r.feedback,run=`/gixrd?m=${esc(r.measurement)}&amp;r=${esc(r.run_id)}${r.answered?'&amp;a='+esc(r.attempt_id):''}`;
+ return `<tr><td class="sample">${esc(r.sample)}${r.synthetic?' <span class="muted">Synthetic software example</span>':''}<span class="ids mono">Run ${esc(r.run_id)} · ${esc(r.model)}</span></td>
+ <td>${r.answered?`${r.claims} agent claims on attempt <span class="mono">${esc(idText(r.attempt_id))}</span>. Not a judgment.`:'No agent conclusions submitted.'}</td>
+ <td>${f.calls-f.none} of ${f.calls} calls<br><span class="stamp">${f.acceptable} acceptable · ${f.needs_correction} needs correction · ${f.cannot_assess} can't assess</span></td>
+ <td>${r.judged?`<b>Saved</b><br><span class="stamp">${r.judgments} judgment${r.judgments===1?'':'s'} on run attempts. Not scientific acceptance.</span>`:'Not reviewed'}</td>
+ <td><span class="row-links"><a href="${run}">Run steps and feedback</a></span></td></tr>`;
+}
+const gixrdCounts=r=>`${r.feedback.calls-r.feedback.none} of ${r.feedback.calls} tool calls have your feedback. ${r.judged?'Your judgment on the submitted attempt is frozen in this packet.':'This packet holds no judgment of yours on the submitted attempt.'}`;
+// A run of a fixed judge-calibration cohort: approval lets assigned reviewers review it blind. No owner judgment is its input.
+function calibrationRowHtml(r){
+ return `<tr><td class="sample">${esc(r.sample)}<span class="ids mono">Run ${esc(r.run_id)}</span></td><td>Specimen group ${esc(r.group)}</td>
+ <td colspan="2">Frozen for blind expert method review. Not a judgment.</td>
+ <td><span class="row-links"><a href="/gixrd?m=${esc(r.measurement)}&amp;r=${esc(r.run_id)}&amp;view=review">Run steps</a></span></td></tr>`;
+}
+const CAL_VERDICTS={pass:'Method holds',fail:'Method fails',defer:'Cannot decide'};
+const CAL_EXPOSURE={blind:'Blind',declared_exposed:'Exposed before review: not counted',owner_rehearsal:'Owner rehearsal: not counted'};
+function calibrationReviewHtml(r){
+ return `<tr><td class="sample">${esc(r.sample)}<span class="ids mono">Run ${esc(r.run_id)} · group ${esc(r.group)}</span></td>
+ <td>${esc(r.reviewer)}<br><span class="stamp">${esc(CAL_EXPOSURE[r.exposure]||r.exposure)}${r.permitted?'':' · permission withdrawn'} · record ${r.revision} of ${r.revisions}</span></td>
+ <td><b>${esc(CAL_VERDICTS[r.verdict]||r.verdict)}</b>${r.issue!=='none'?`<br><span class="stamp">${esc(r.issue.replaceAll('_',' '))}${r.question?': '+esc(r.question):''}</span>`:''}<p class="text">${esc(r.note)}</p></td>
+ <td><span class="stamp">Evidence: ${esc(r.evidence.join('; ')||'none')}<br>Earliest error: ${esc(r.earliest_error)} · repair ${esc(r.repair.replaceAll('_',' '))}</span></td>
+ <td><span class="row-links"><a href="${esc(r.review_url)}">Open the run at the cited call</a></span></td></tr>`;
+}
+function rowHtml(r){
+ if(r.kind==='gixrd_calibration_review')return calibrationReviewHtml(r);
+ if(r.kind==='gixrd_calibration_run')return calibrationRowHtml(r);
+ if(r.kind==='gixrd_run')return gixrdRowHtml(r);
+ if(r.kind==='grazing_task')return `<tr><td class="sample">${esc(r.sample)}<span class="ids mono">${esc(r.case_id)} · Packet ${esc(idText(r.snapshot))}</span></td>
+ <td>Detector image, geometry, mask and recorded analysis. ${r.answered?'Agent answer submitted.':'No agent answer submitted.'} ${r.correction_count} frozen correction${r.correction_count===1?'':'s'}.</td>
+ <td>Independent scientific review pending</td><td><a href="/workbench?kind=giwaxs&amp;snapshot=${esc(r.snapshot)}">Inspect evidence and corrections</a></td></tr>`;
+ const phases=r.phases.map(p=>`<span>${esc(p.formula)}${p.space_group?` <span class="muted">${esc(sgShort(p.space_group))}</span>`:''}</span><span class="num">${p.weight_percent==null?'':fixed(p.weight_percent,1)+(p.weight_percent_error==null?'':' ± '+fixed(p.weight_percent_error,1))+' wt%'}</span>`).join('');
+ const answer=!r.answered?'No answer submitted':phases?`<div class="pair">${phases}</div>`:'No phase listed';
+ const f=r.fit,fit=f?`${esc(STAGES[f.stage]||f.stage||'Stage not recorded')}<div class="pair"><span>Rwp</span><span class="num">${fixed(f.rwp_percent,2)}%</span><span>GoF</span><span class="num">${fixed(f.gof,2)}</span></div>${f.quantification?`<span class="stamp">${esc(f.quantification.replaceAll('_',' '))}</span>`:''}`:'No fit cited';
+ const checks=r.checks.map(c=>{const [cls,label]=CHECK_CHIPS[c.status]||['none',c.status];return `<details class="badge"><summary aria-label="${esc(c.code+' '+c.name+': '+label)}"><span class="chip ${cls}">${esc(c.code+' '+label)}</span></summary><p class="why">${esc(c.name)}. ${esc(c.detail)}</p></details>`;}).join('')||'<span class="muted">No checks recorded</span>';
+ const peak=r.residual_max_pct!=null?`largest peak ${fixed(r.residual_max_pct,1)}%`:r.residual_peaks===0?'no listed peak':'';
+ const v=r.review,ref=referenceText(r);
+ const review=!v.signoff&&!v.labels_recorded&&!v.method_verdict?'Not reviewed':`<b>${esc(VERDICTS[v.signoff]||'No sign-off')}</b><br><span class="stamp">${v.labels_recorded} of ${v.labels_expected} rubric labels · ${esc(METHODS[v.method_verdict]||'No method review')}</span>`;
+ const link=view=>`/workbench?snapshot=${esc(r.snapshot)}&amp;view=${view}`;
+ return `<tr><td class="sample">${esc(r.sample)}<span class="ids mono">${esc(r.case_id)} · ${esc(idText(r.attempt_id))}${r.spot_check?' · spot check':''}</span></td><td>${answer}</td><td>${fit}</td>
+ <td class="checks">${checks}${peak?`<span class="stamp peak">${esc(peak)}</span>`:''}</td><td>${review}${ref?`<br><span class="stamp">${esc(ref)}</span>`:''}</td>
+ <td><span class="row-links"><a href="${link('outcome')}">Pattern and fit</a><a href="${link('method')}">Trajectory</a></span></td></tr>`;
+}
+const rowKey=()=>'phaseeval.data-review.rows.'+current.digest;
+function rowView(){
+ if(!current.rowView){let v;try{v=JSON.parse(sessionStorage.getItem(rowKey())||'null');}catch{}
+  current.rowView={filter:ROW_FILTERS.some(([k])=>k===v?.filter)?v.filter:'all',query:typeof v?.query==='string'?v.query:''};}
+ return current.rowView;
+}
+function saveRowView(){try{sessionStorage.setItem(rowKey(),JSON.stringify(current.rowView));}catch{}}
+function showRows(){
+ const body=$('rows-body');if(!body||!current)return;
+ if(current.packet.schema_version==='gixrd-correction-review-packet.v1'){
+  const r=current.rows,text=r?.items?`${r.items.length} executed human correction records. Scientific acceptance is unknown.`:r?.error?r.error:'Loading correction records.';
+  setText($('counts'),text);setText($('decision-counts'),text);setText($('would-not'),'');
+  setHtml(body,r?.items?r.items.map(x=>`<tr><td class="mono">${esc(short(x.before_attempt_sha256))}</td><td class="mono">${esc(short(x.correction_attempt_sha256))}</td><td>${esc(x.reason)}<details><summary>Consent and retained request</summary><dl class="kv"><dt>Consent principal</dt><dd>${esc(x.consent.principal_id)}</dd><dt>Consent text version</dt><dd>${esc(x.consent.permission_text_version)}</dd><dt>Consent record SHA-256</dt><dd class="mono">${esc(x.permission_record_sha256)}</dd>${[['participation_and_storage','Store reviews'],['internal_evaluation_and_calibration','Internal evaluation'],['public_release','Public release'],['training','Training'],['correction_records_and_reasons','Correction records and reasons'],['public_identity_disclosure','Public identity']].map(([key,label])=>`<dt>${label}</dt><dd>${x.consent[key]===true?'Yes':'No'}</dd>`).join('')}<dt>Resolved request retained</dt><dd>${x.human_request_retained?'Yes':'No'}</dd><dt>Raw request bytes retained</dt><dd>${x.human_request_wire_bytes_retained?'Yes':'No'}</dd></dl></details></td><td>Unknown</td><td><a href="/gixrd?m=${esc(x.measurement)}&amp;r=${esc(x.run_id)}&amp;a=${esc(x.correction_attempt_sha256)}">Inspect correction</a></td></tr>`).join(''):`<tr><td colspan="5">${esc(text)}</td></tr>`);updateApprove();return;
+ }
+ if(current.packet.task){
+  const r=current.rows,text=r?.items?'Independent scientific review pending.'+(r.stale?' Not updated: '+r.stale:''):r?.error?'Linked analysis unavailable. '+r.error:'Loading the linked analysis…';
+  setText($('counts'),text);setHtml(body,r?.items?r.items.map(rowHtml).join(''):`<tr><td colspan="4">${esc(text)}</td></tr>`);return;
+ }
+ if(current.packet.schema_version==='gixrd-calibration-comparison-packet.v1'){
+  const r=current.rows,text=r?.items?`${r.items.length} selected review${r.items.length===1?'':'s'}. Approval lets exactly these reviews be compared with the stored judge assessments. A newer review needs a new selection. It starts no job.`+(r.stale?' Not updated: '+r.stale:''):r?.error?'Selection status unavailable. '+r.error:'Loading the selected reviews…';
+  setText($('counts'),text);setText($('decision-counts'),text);setText($('would-not'),'');
+  setHtml(body,r?.items?r.items.map(rowHtml).join(''):`<tr><td colspan="5">${esc(text)}</td></tr>`);updateApprove();return;
+ }
+ if(current.packet.schema_version==='gixrd-calibration-source-packet.v1'){
+  const r=current.rows,text=r?.items?`${r.items.length} run${r.items.length===1?'':'s'} and their sources frozen for blind expert method review. Approval lets the assigned reviewers review them; comparison with the judges needs its own decision. It starts no job.`+(r.stale?' Not updated: '+r.stale:''):r?.error?'Cohort status unavailable. '+r.error:'Loading the cohort status…';
+  setText($('counts'),text);setText($('decision-counts'),text);setText($('would-not'),'');
+  setHtml(body,r?.items?r.items.map(rowHtml).join(''):`<tr><td colspan="5">${esc(text)}</td></tr>`);updateApprove();return;
+ }
+ if(current.packet.schema_version==='gixrd-run-review-packet.v1'){
+  const r=current.rows,text=r?.items?r.items.map(gixrdCounts).join(' ')+(r.stale?' Not updated: '+r.stale:''):r?.error?'Run review status unavailable. '+r.error:'Loading the run review status…';
+  setText($('counts'),text);setText($('decision-counts'),text);setText($('would-not'),'');
+  setHtml(body,r?.items?r.items.map(rowHtml).join(''):`<tr><td colspan="5">${esc(text)}</td></tr>`);updateApprove();return;
+ }
+ const v=rowView(),r=current.rows,c=r?.items?reviewCounts(r.items):null;
+ document.querySelectorAll('[data-row-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.rowFilter===v.filter)));
+ if($('row-search').value!==v.query)$('row-search').value=v.query;
+ const status=c?countsText(c)+(r.stale?' Not updated: '+r.stale:''):r?.error?'Review status unavailable. '+r.error:'Loading review status…';
+ setText($('counts'),status);setText($('decision-counts'),status);
+ const no=c?r.items.filter(x=>x.review.signoff==='would_not_sign').map(x=>idText(x.attempt_id)):[];
+ setText($('would-not'),!c?'':no.length?'Would not sign: '+no.join(', ')+'.':'No attempt is marked would not sign.');
+ if(!c){setHtml(body,`<tr><td colspan="6">${esc(status)}</td></tr>`);setText($('rows-shown'),'');updateApprove();return;}
+ const shown=sortRows(r.items).filter(x=>rowMatches(x,v.query,v.filter));
+ setHtml(body,shown.map(rowHtml).join('')||'<tr><td colspan="6">No attempt matches.</td></tr>');
+ setText($('rows-shown'),`${shown.length} of ${c.total} shown`);
+ updateApprove();
+}
+// A failed refresh keeps the rows already shown and says they are not updated.
+async function loadRows(obj){
+ if(obj.rowsLoading)return;
+ obj.rowsLoading=true;const mine=epoch;
+ try{
+  const found=await api('/'+obj.digest+'/rows');
+  if(mine!==epoch)return;
+  if(!Array.isArray(found.items)||found.items.length!==obj.packet.items.length||found.items.some((x,i)=>x.snapshot!==obj.packet.items[i].snapshot))throw Error('The review status names other attempts than this packet.');
+  obj.rows={items:found.items};
+ }catch(e){if(mine!==epoch)return;obj.rows=obj.rows?.items?{...obj.rows,stale:e.message}:{error:e.message};}
+ finally{obj.rowsLoading=false;}
+ if(obj===current)showRows();
+}
+// Run tracking reads the server-registered run named by the frozen selection. The native
+// trackers keep the metrics and traces. This page shows freshness, worker state and stop records.
+// The overview and disclosures are built once per render. Polling fills their contents, so open
+// disclosures, focus and the stop reason survive each update.
+function trackingHtml(s){
+ const open=current.trackOpen||{};
+ return `<section class="panel tracking" id="tracking"><h3>Run tracking</h3><div class="body">
+ <div id="tracking-status"><p class="muted">Checking run tracking for <span class="mono">${esc(s.run_id)}</span>…</p></div>
+ <form id="stop-form" hidden><div class="stop"><label for="stop-reason">Stop reason</label><input id="stop-reason" maxlength="1000" required autocomplete="off"><button type="submit" class="qbtn" id="stop-button">Request stop</button></div>
+ <p class="muted">The worker acknowledges, then writes a stopped record. Worker service state shows whether the process exited.</p></form>
+ <p id="stop-note" role="status" aria-live="polite"></p>
+ <details id="stop-records" data-track="stop" hidden${open.stop?' open':''}><summary>Stop records<span id="stop-summary"></span></summary><div id="stop-records-body"></div></details>
+ <details id="run-details" data-track="run" hidden${open.run?' open':''}><summary>Run details, events and metrics<span id="run-summary"></span></summary><div id="run-details-body"></div></details>
+ </div></section>`;
+}
+// A focused link moves to the same href in the new contents. Any other focused element, or a
+// link with no replacement, defers the update. The next poll retries once focus has left.
+function setHtml(el,html){
+ if(el._html===html)return;
+ const active=document.activeElement,inside=active!==el&&el.contains(active);
+ const href=inside&&active.tagName==='A'?active.getAttribute('href'):null;
+ if(inside){
+  const next=document.createElement('template');next.innerHTML=html;
+  if(href==null||![...next.content.querySelectorAll('a')].some(a=>a.getAttribute('href')===href))return;
+ }
+ el.innerHTML=html;el._html=html;
+ if(href!=null)[...el.querySelectorAll('a')].find(a=>a.getAttribute('href')===href)?.focus({preventScroll:true});
+}
+function setText(el,text){if(el.textContent!==text)el.textContent=text;}
+const workerStates={active:'Active',inactive:'Inactive',failed:'Failed',activating:'Starting',deactivating:'Stopping',reloading:'Reloading',unknown:'Unknown'};
+const trackerStates={live:'Live',stale:'Stale',unavailable:'Unavailable'};
+const recordLabels={request_id:'Request ID',requested_by:'Requested by',requested_at:'Requested at',reason:'Reason',acknowledged_by:'Acknowledged by',acknowledged_at:'Acknowledged at',
+ stopped_by:'Stopped by',stopped_at:'Stopped at',stage:'Stage',step:'Step',in_progress:'In-progress work',last_committed_checkpoint:'Last committed checkpoint',unfinished:'Unfinished work'};
+// Unix seconds (or milliseconds) and ISO strings. Anything else is shown as recorded.
+function toMs(v){if(typeof v==='number'&&isFinite(v)&&v>0)return v>1e12?v:v*1000;if(typeof v==='string'){const n=Date.parse(v);return isFinite(n)?n:null;}return null;}
+const clock=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const when=v=>{const ms=toMs(v);return ms==null?(v==null?'Not recorded':String(v)):clock(ms);};
+const dur=s=>s<90?Math.round(s)+' s':s<5400?Math.round(s/60)+' min':Math.round(s/3600)+' h';
+const fmtNum=v=>Number.isInteger(v)?String(v):String(+v.toPrecision(6));
+// Absolute http(s) without credentials, a same-origin path under the MLflow proxy, or one exact
+// native Langfuse trace path. Protocol-relative, javascript: and paths that normalize outside
+// the prefix are refused.
+const NATIVE_PATHS=['/native/mlflow/'],LANGFUSE_TRACE=/^\/project\/default\/traces\/[0-9a-f]{32}$/;
+function safeUrl(x){
+ if(typeof x!=='string')return null;
+ if(LANGFUSE_TRACE.test(x))return x;
+ try{
+  if(x.startsWith('/')){
+   if(x.startsWith('//')||/[\\\s]/.test(x))return null;
+   const u=new URL(x,location.origin);
+   return u.origin===location.origin&&NATIVE_PATHS.some(p=>u.pathname.startsWith(p))?u.pathname+u.search+u.hash:null;
+  }
+  const u=new URL(x);return /^https?:$/.test(u.protocol)&&!u.username&&!u.password?u.href:null;
+ }catch{return null;}
+}
+function detailOf(e,r){return typeof e?.detail==='string'?e.detail:e?.detail?JSON.stringify(e.detail):'HTTP '+r.status;}
+function stopTracking(){clearTimeout(trackTimer);trackTimer=null;if(trackAbort){trackAbort.abort();trackAbort=null;}}
+function scheduleTracking(){
+ clearTimeout(trackTimer);trackTimer=null;
+ if(current?.packet.training_selection&&current.packet.schema_version!=='gixrd-correction-review-packet.v1'&&session.user&&document.visibilityState==='visible')trackTimer=setTimeout(pollTracking,2000);
+}
+// Each answer is stored on the packet object it was requested for. A packet switch or sign out
+// aborts the request, and a late answer never reaches the page.
+async function pollTracking(){
+ trackTimer=null;const obj=current,mine=epoch,sel=obj?.packet.training_selection;
+ if(obj?.packet.schema_version==='gixrd-correction-review-packet.v1'||!sel||trackAbort||!session.user||document.visibilityState!=='visible')return;
+ const ctl=new AbortController(),t=obj.tracking||(obj.tracking={});trackAbort=ctl;
+ try{
+  const r=await session.fetch('/api/attempts/tracking/'+encodeURIComponent(sel.run_id),{cache:'no-store',signal:ctl.signal});
+  const found=r.ok?await r.json():await r.json().catch(()=>({}));
+  if(obj!==current||mine!==epoch)return;
+  if(r.status===404){t.state='unregistered';t.data=null;t.error='';}
+  else if(!r.ok){if(t.state!=='failed')t.failedAt=Date.now();t.state='failed';t.error=detailOf(found,r);}
+  else if(found?.run_id!==sel.run_id){if(t.state!=='failed')t.failedAt=Date.now();t.state='failed';t.error='Tracking answered for a different run.';}
+  else{
+   t.state='ok';t.data=found;t.receivedAt=Date.now();t.failedAt=null;t.error='';
+   if(t.uncertain){t.uncertain=false;t.stopNote=found.control?.['stop-request']?{text:'The rig shows a recorded stop request.'}:{text:'No stop request is recorded as of this check. You can request it again.',error:true};}
+  }
+ }catch(e){
+  if(ctl.signal.aborted||obj!==current||mine!==epoch)return;
+  if(t.state!=='failed')t.failedAt=Date.now();t.state='failed';t.error=e.message;
+ }finally{if(trackAbort===ctl)trackAbort=null;}
+ if(obj===current&&mine===epoch){showTracking();scheduleTracking();}
+}
+async function requestStop(){
+ const obj=current,mine=epoch,t=obj?.tracking,sel=obj?.packet.training_selection,reason=$('stop-reason')?.value.trim();
+ if(!sel||!t||t.stopping||t.uncertain||!reason)return;
+ t.stopping=true;t.stopNote={text:'Sending stop request…'};showTracking();
+ try{
+  const r=await session.fetch('/api/attempts/tracking/'+encodeURIComponent(sel.run_id)+'/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason}),cache:'no-store'});
+  const found=await r.json().catch(()=>({}));
+  if(obj!==current||mine!==epoch)return;
+  if(r.ok&&found?.run_id===sel.run_id){t.state='ok';t.data=found;t.receivedAt=Date.now();t.failedAt=null;t.stopNote={text:'Stop request recorded on the rig.'};obj.stopReason='';$('stop-reason').value='';}
+  else if(r.ok||r.status>=500){t.uncertain=true;t.stopNote={text:'Delivery uncertain. '+(r.ok?'The answer named a different run.':detailOf(found,r))+' The next check shows whether a request was recorded.',error:true};}
+  else t.stopNote={text:detailOf(found,r),error:true};
+ }catch(e){
+  if(mine!==epoch||obj!==current)return;
+  t.uncertain=true;t.stopNote={text:'Delivery uncertain. The connection failed after sending. The next check shows whether a request was recorded.',error:true};
+ }finally{t.stopping=false;}
+ if(obj===current&&mine===epoch)showTracking();
+}
+function showTracking(){
+ const box=$('tracking-status'),form=$('stop-form'),note=$('stop-note'),runBox=$('run-details'),stopBox=$('stop-records');
+ if(!box||!current)return;
+ const t=current.tracking||{},d=t.data,runId=current.packet.training_selection.run_id;
+ setText(note,t.stopNote?.text||'');note.className=t.stopNote?.error?'error':'';
+ form.hidden=true;runBox.hidden=true;stopBox.hidden=true;
+ if(!t.state)return;
+ if(t.state==='unregistered'){setHtml(box,`<p>No tracking connection is registered for run <span class="mono">${esc(runId)}</span>. This is not a run failure.</p>`);return;}
+ if(!d){setHtml(box,`<p class="error">Run tracking unavailable since ${clock(t.failedAt)}. ${esc(t.error)}</p>`);return;}
+ const base=toMs(d.checked_at_unix),m=d.metrics&&typeof d.metrics==='object'?d.metrics:{};
+ const before=v=>{const ms=toMs(v);if(ms==null||base==null)return'';const s=(base-ms)/1000;return s<0?'after the check':dur(s)+' before the check';};
+ // Legacy run.scheduled counts launched attempts, not the planned total. Stage-1 plan stays separate.
+ const num=k=>typeof m[k]==='number'?fmtNum(m[k]):null,recorded=num('run.recorded'),launched=num('run.launched')??num('run.scheduled'),planned=num('run.planned_stage1');
+ const counts=[recorded!=null&&recorded+' recorded',launched!=null&&launched+' launched'].filter(Boolean).join(' / ');
+ const progress=counts||planned!=null?[counts,planned!=null&&planned+' planned for stage 1'].filter(Boolean).join(' · ')
+  :d.tracker_state==='unavailable'?'Tracker unavailable':'Not reported';
+ const grpo=Object.keys(m).filter(k=>k.startsWith('grpo.')).sort();
+ const tracker=trackerStates[d.tracker_state]??String(d.tracker_state),trackerClass={live:'tone-live',stale:'tone-stale'}[d.tracker_state]||'tone-bad';
+ const worker=workerStates[d.worker_state]??String(d.worker_state);
+ const mlflow=safeUrl(d.native_links?.mlflow);
+ const traces=new Map((Array.isArray(d.native_links?.langfuse)?d.native_links.langfuse:[]).filter(l=>typeof l?.attempt_id==='string'&&safeUrl(l.url)).map(l=>[l.attempt_id,safeUrl(l.url)]));
+ const events=Array.isArray(d.events)?d.events:[],attempts=Array.isArray(d.attempts)?d.attempts:[];
+ const source=toMs(d.source_event_unix);
+ const c=d.control&&typeof d.control==='object'?d.control:{},req=c['stop-request'],ack=c['stop-ack'],stopped=c.stopped;
+ const waited=req&&toMs(req.requested_at)!=null&&base!=null?(base-toMs(req.requested_at))/1000:null;
+ // The overview names the latest stop record. Worker service state stays a separate row.
+ const stopStage=stopped?`Stopped record written ${esc(when(stopped.stopped_at))}`
+  :ack?`Acknowledged ${esc(when(ack.acknowledged_at))}${ack.step!=null?' at step '+esc(ack.step):''}`
+  :req?(waited!=null&&waited>60?`<span class="tone-stale">Requested ${esc(when(req.requested_at))}. No acknowledgement after ${dur(waited)}.</span>`:`Requested ${esc(when(req.requested_at))}. Waiting for acknowledgement.`)
+  :d.control_enabled===true?'Not requested':'Not available here. This run remains under command-center control.';
+ setHtml(box,`<dl class="kv">
+ <dt>Run</dt><dd class="mono">${esc(d.run_id)}</dd>
+ <dt>State</dt><dd>Tracker: <span class="${trackerClass}">${esc(tracker)}</span> · Worker service: ${esc(worker)}</dd>
+ <dt>Progress</dt><dd>${esc(progress)}</dd>
+ <dt>Last received</dt><dd>${clock(t.receivedAt)}${t.state==='ok'?'':` · <span class="tone-stale">not updating since ${clock(t.failedAt)}.</span> ${esc(t.error)}`}</dd>
+ <dt>Stop</dt><dd>${stopStage}</dd></dl>`);
+ runBox.hidden=false;setText($('run-summary'),d.event_gap?' · event sequence has gaps':'');
+ setHtml($('run-details-body'),`<dl class="kv">
+ <dt>Checked on rig</dt><dd>${base==null?'Not recorded':clock(base)+' (rig clock)'}</dd>
+ <dt>Heartbeat</dt><dd>${d.heartbeat_unix!=null?before(d.heartbeat_unix):'None recorded'}</dd>
+ <dt>Stage</dt><dd>${d.stage!=null?esc(d.stage):'Not reported'}</dd>
+ <dt>Latest source event</dt><dd>${source==null?'Not reported':clock(source)+' · '+before(d.source_event_unix)}</dd>
+ <dt>GRPO metrics</dt><dd>${grpo.length?grpo.map(k=>`<span class="mono">${esc(k)}</span> ${esc(fmtNum(m[k]))}`).join('<br>'):'None reported'}</dd>
+ <dt>MLflow</dt><dd>${d.mlflow_run_id?`Run <span class="mono">${esc(d.mlflow_run_id)}</span>${d.experiment_id!=null?' · experiment '+esc(d.experiment_id):''}<br>`:''}${mlflow?`<a href="${esc(mlflow)}" target="_blank" rel="noopener noreferrer">Open in MLflow ↗</a>`:esc(d.native_access?.mlflow??'No native link supplied.')}</dd>
+ <dt>Langfuse</dt><dd>Trace capture: ${esc(d.langfuse??'unknown')}. ${esc(d.native_access?.langfuse??'')}</dd>
+ <dt>Hardware</dt><dd>${d.hardware==='not_instrumented'?'Not instrumented':esc(d.hardware??'Not reported')}</dd>
+ </dl>
+ <h4>Observed events (${events.length})</h4>${d.event_gap?'<p class="tone-stale">The event sequence has gaps. Some events are missing from this view.</p>':''}
+ <div class="scroll"><table><thead><tr><th>Seq</th><th>Time</th><th>Kind</th><th>Batch</th><th>Attempt</th></tr></thead><tbody>${events.map(e=>`<tr><td class="num">${esc(e.seq)}</td><td>${esc(when(e.time))}</td><td>${esc(e.kind??'')}</td><td>${esc(e.batch??'')}</td><td class="mono">${esc(e.attempt_id??'')}</td></tr>`).join('')||'<tr><td colspan="5">No events recorded.</td></tr>'}</tbody></table></div>
+ <h4>Linked attempts (${attempts.length})</h4><div class="scroll"><table><thead><tr><th>Attempt</th><th>Batch</th><th>PhaseEval trial</th><th>Native trace</th></tr></thead><tbody>${attempts.map(a=>`<tr><td class="mono">${esc(a.attempt_id)}</td><td>${esc(a.batch??'')}</td><td class="mono">${esc(a.phaseeval_trial_id??'')}</td><td>${traces.has(a.attempt_id)?`<a href="${esc(traces.get(a.attempt_id))}" target="_blank" rel="noopener noreferrer">Langfuse trace ↗</a>`:'No verified link'}</td></tr>`).join('')||'<tr><td colspan="4">No attempts linked.</td></tr>'}</tbody></table></div>
+ <h4>Reported metrics (${Object.keys(m).length})</h4><dl class="kv">${Object.keys(m).sort().map(k=>`<dt class="mono">${esc(k)}</dt><dd>${esc(typeof m[k]==='number'?fmtNum(m[k]):m[k])}</dd>`).join('')||'<dt>None</dt><dd>No metrics reported.</dd>'}</dl>`);
+ // Flat objects such as a checkpoint read as key: value pairs. Nested values stay JSON.
+ const val=(k,v)=>v==null?'Not recorded':k.endsWith('_at')?esc(when(v)):typeof v!=='object'?esc(v)
+  :Array.isArray(v)||Object.values(v).some(x=>x&&typeof x==='object')?esc(JSON.stringify(v)):Object.entries(v).map(([a,b])=>esc(a)+': '+esc(b)).join('<br>');
+ const block=(title,r)=>`<h4>${title}</h4><dl class="kv">${Object.entries(r).map(([k,v])=>`<dt>${esc(recordLabels[k]||k)}</dt><dd>${val(k,v)}</dd>`).join('')}</dl>`;
+ stopBox.hidden=!req;
+ if(req){
+  setText($('stop-summary'),' · '+['requested',ack&&'acknowledged',stopped&&'stopped'].filter(Boolean).join(', '));
+  setHtml($('stop-records-body'),block('Stop requested',req)+`<p class="muted">Request age at last check: ${waited==null?'unknown':dur(Math.max(0,waited))}.</p>`
+   +(ack?block('Stop acknowledged',ack):'')
+   +(stopped?block('Stopped record',stopped)+`<p class="muted">A stopped record does not prove the process exited. Worker service: ${esc(worker)}.</p>`:''));
+ }
+ form.hidden=!(d.control_enabled===true&&!req);
+ const button=$('stop-button');button.disabled=!!(t.stopping||t.uncertain);button.textContent=t.stopping?'Requesting…':'Request stop';
+}
+function selectionHtml(s){
+ const use=uses[s.use],n=Object.keys(s.episodes).length,f=s.feedback_sha256.length;
+ const get=(sha,label)=>`<button type="button" class="qbtn small" data-download="${esc(sha)}">${label}</button>`;
+ return `<section class="panel" id="selection"><h3>${s.use==='sft_correction_records'?'Correction-record selection':use?'SFT data selection':'Data selection'}</h3><div class="body">
+ ${use?'':`<p class="error">This packet states the use ${esc(s.use)}, which this page cannot approve.</p>`}
+ <dl class="kv"><dt>Stated use</dt><dd>${esc(use||s.use)}</dd><dt>Included episodes</dt><dd>${n}</dd><dt>Included feedback records</dt><dd>${f}</dd>
+ <dt>Frozen files</dt><dd>${get(s.manifest_sha256,'Download manifest')} ${get(s.selected_sha256,'Download selected data')}</dd></dl>
+ <div id="manifest"><p class="muted">Loading the frozen manifest…</p></div>
+ <details><summary>Exact selection identity</summary><dl class="kv">
+ <dt>Run ID</dt><dd class="mono">${esc(s.run_id)}</dd><dt>Use</dt><dd class="mono">${esc(s.use)}</dd>
+ <dt>Manifest SHA-256</dt><dd class="mono">${esc(s.manifest_sha256)}</dd><dt>Selected data SHA-256</dt><dd class="mono">${esc(s.selected_sha256)}</dd>
+ <dt>Feedback SHA-256</dt><dd>${f?s.feedback_sha256.map(x=>`<span class="mono">${esc(x)}</span> ${get(x,'Download')}`).join('<br>'):'None included'}</dd></dl></details></div></section>`;
+}
+// Checks the F8 manifest shape the page displays. A mismatch is shown as an error, never as counts.
+function checkManifest(m,s){
+ if(!m||typeof m!=='object'||Array.isArray(m))throw Error('The manifest is not a JSON object.');
+ if(!['sft_manifest_v2','gixrd_correction_manifest_v1'].includes(m.schema))throw Error('The manifest format is '+String(m.schema)+', not sft_manifest_v2.');
+ if(m.selected_sha256!==s.selected_sha256)throw Error('The manifest names different selected data than this packet.');
+ const seen=new Set();
+ for(const [name,rows] of [['selected',m.selected],['excluded',m.rejected]]){
+  if(!Array.isArray(rows))throw Error('The manifest has no '+name+' list.');
+  for(const r of rows){
+   if(!r||typeof r!=='object'||typeof r.episode_id!=='string')throw Error('A '+name+' record has no episode ID.');
+   if(seen.has(r.episode_id))throw Error('Episode '+r.episode_id+' appears more than once.');
+   seen.add(r.episode_id);
+   for(const k of ['task_id','category'])if(r[k]!=null&&typeof r[k]!=='string'&&typeof r[k]!=='number')throw Error('Episode '+r.episode_id+' has an unreadable '+k+'.');
+  }
+ }
+ const picked=m.selected.map(r=>r.episode_id),linked=Object.keys(s.episodes);
+ if(picked.length!==linked.length||picked.some(id=>!(id in s.episodes)))throw Error('The manifest\'s selected episodes differ from the packet\'s review links.');
+}
+// Results are stored on the packet object they were requested for, so a late answer after a
+// packet switch or sign out never reaches the page.
+async function loadManifest(obj){
+ if(obj.manifestLoading)return;
+ obj.manifestLoading=true;const s=obj.packet.training_selection;
+ try{
+  const r=await session.fetch('/api/attempts/data-review/'+obj.digest+'/files/'+s.manifest_sha256,{cache:'no-store'});
+  if(!r.ok)throw Error('The frozen manifest is unavailable (HTTP '+r.status+').');
+  let m;try{m=JSON.parse(await r.text());}catch{throw Error('The frozen manifest is not valid JSON.');}
+  checkManifest(m,s);obj.manifest={ok:m};
+ }catch(e){obj.manifest={error:e.message};}
+ finally{obj.manifestLoading=false;}
+ if(obj===current)showManifest();
+}
+function showManifest(){
+ const box=$('manifest'),m=current?.manifest;if(!box||!m)return;
+ if(m.error){box.innerHTML=`<p class="error">Could not read the frozen manifest. ${esc(m.error)} Download the manifest to inspect the raw file. Approval stays unavailable.</p>`;updateApprove();return;}
+ const s=current.packet.training_selection,{selected,rejected}=m.ok,cell=v=>esc(v??'');
+ const reasons=r=>Array.isArray(r.reasons)&&r.reasons.length&&r.reasons.every(x=>typeof x==='string')?r.reasons.map(esc).join('<br>'):'<span class="error">No reason recorded</span>';
+ const links=sha=>current.packet.schema_version==='gixrd-correction-review-packet.v1'?`<a href="/gixrd?m=${esc(current.packet.source_packet.measurement_sha256)}&amp;a=${esc(sha)}">Inspect correction</a>`:`<span class="row-links"><a href="/workbench?snapshot=${esc(sha)}&view=outcome">Pattern &amp; fits</a><a href="/workbench?snapshot=${esc(sha)}&view=method">Trajectory &amp; feedback</a></span>`;
+ box.innerHTML=`<p>Frozen manifest: <b>${selected.length}</b> selected, <b>${rejected.length}</b> excluded.</p>
+ <details><summary>Episodes and exclusion reasons</summary><div class="scroll"><table><thead><tr><th>Episode</th><th>Task</th><th>Category</th><th>Status</th><th>Exclusion reasons</th><th>Review</th></tr></thead><tbody>
+ ${rejected.map(r=>`<tr><td class="mono">${esc(r.episode_id)}</td><td>${cell(r.task_id)}</td><td>${cell(r.category)}</td><td>Excluded</td><td>${reasons(r)}</td><td></td></tr>`).join('')}
+ ${selected.map(r=>`<tr><td class="mono">${esc(r.episode_id)}</td><td>${cell(r.task_id)}</td><td>${cell(r.category)}</td><td>Included</td><td></td><td>${links(s.episodes[r.episode_id])}</td></tr>`).join('')}
+ </tbody></table></div></details>`;
+ updateApprove();
+}
+// Approval needs the review checkbox, for a training packet a readable manifest of a supported
+// use, and every attempt signed off or a note naming the unreviewed ones and why. The server
+// refuses an approval with unreviewed attempts and no note, or a note copied from an earlier decision.
+function updateApprove(){
+ const b=document.querySelector('[data-approve]'),s=current?.packet.training_selection,items=current?.rows?.items;
+ const note=$('note')?.value.trim()||'',prior=(current?.history||[]).map(x=>x.record.note.trim()),noted=!!note&&!prior.includes(note),hint=$('approve-hint');
+ // A GIXRD run is reviewed when the packet froze the owner's judgment on its submitted attempt.
+ const runs=items&&items.some(x=>x.kind==='gixrd_correction'||x.kind==='gixrd_run'||x.kind==='gixrd_calibration_run'||x.kind==='gixrd_calibration_review'),open=!items?null:runs?items.filter(x=>!x.judged).length:reviewCounts(items).open;
+ if(hint)setText(hint,!items?'Approval waits for the review status of every attempt.':open&&!noted?(runs?'This packet holds no judgment of yours on the submitted attempt. Save one in GIXRD review and prepare a new packet, or name what is unreviewed in the note with the reason.'
+  :`${open} attempt${open===1?' has':'s have'} no sign-off. Sign ${open===1?'it':'them'} off in the workbench, or name ${open===1?'it':'them'} in the note with the reason.`):'');
+ if(b&&!saving&&!pending)b.disabled=!($('reviewed')?.checked&&(!s||(uses[s.use]&&current.manifest?.ok))&&items&&(open===0||noted));
+}
+// Keeps the selector on the loaded packet. Without one, a disabled placeholder is selected,
+// so the selector never names a packet the page is not showing.
+function syncPicker(){
+ const picker=$('picker');let ph=picker.querySelector('option[value=""]');
+ if(!current&&!ph){ph=new Option('Choose a packet','');ph.disabled=true;picker.prepend(ph);}
+ if(current&&ph)ph.remove();
+ picker.value=current?.digest??'';
+ $('picker-label').hidden=!picker.querySelector('option[value]:not([value=""])');
+}
+function showNote(){
+ const n=fresh.size,notes=[];
+ if(!known?.size)notes.push('No data review packets are installed. This list updates automatically.');
+ if(n)notes.push(`${n} new packet${n>1?'s':''} arrived. Open ${n>1?'one':'it'} from Review packet.${current?' This review stays on packet '+short(current.digest)+'.':''}`);
+ if(queueGone)notes.push('This packet is no longer in the owner queue.');
+ if(queueChanged)notes.push('This packet\'s decision changed in another tab or session. Reload before saving.');
+ if(queueError)notes.push('Queue updates failed: '+queueError+' Retrying.');
+ const text=notes.join(' '),note=$('queue-note');
+ if(note.textContent!==text)note.textContent=text;
+ note.classList.toggle('error',!!queueError);
+}
+// Updates options in place, so the loaded packet, the open list and the form are untouched.
+function showQueue(items){
+ const picker=$('picker'),byDigest=new Map(items.map(i=>[i.digest,i]));
+ if(known)for(const i of items)if(!known.has(i.digest))fresh.add(i.digest);
+ known=new Set(byDigest.keys());
+ for(const d of [...fresh])if(!byDigest.has(d)||d===current?.digest)fresh.delete(d);
+ for(const o of [...picker.options])if(o.value&&!byDigest.has(o.value)&&o.value!==current?.digest)o.remove();
+ for(const i of items){
+  let o=[...picker.options].find(x=>x.value===i.digest);
+  if(!o){o=new Option('',i.digest);picker.add(o);}
+  const text=`${i.title} · ${states[i.decision]??i.decision} · ${i.dataset_version} · ${i.digest.slice(0,8)}`;
+  if(o.textContent!==text)o.textContent=text;
+ }
+ queueGone=!!current&&!byDigest.has(current.digest);
+ const listed=current&&byDigest.get(current.digest);
+ queueChanged=!!listed&&!saving&&!pending&&listed.decision!==(current.history.at(-1)?.record.decision||'unreviewed');
+ syncPicker();showNote();
+}
+function schedule(){
+ clearTimeout(pollTimer);pollTimer=null;
+ if(known&&session.user&&document.visibilityState==='visible')pollTimer=setTimeout(poll,2000);
+}
+async function poll(){
+ pollTimer=null;
+ if(polling||!known||!session.user||document.visibilityState!=='visible')return;
+ const mine=epoch;polling=true;
+ try{const q=await api('');if(mine!==epoch)return;queueError='';showQueue(q.items);}
+ catch(e){if(mine!==epoch)return;queueError=e.message;showNote();}
+ finally{if(mine===epoch){polling=false;schedule();}}
+}
+async function load(digest){
+ const mine=epoch,seq=++loadSeq;let found;
+ try{found=await api('/'+digest);}catch(e){if(mine===epoch&&seq===loadSeq)throw e;return;}
+ if(mine!==epoch||seq!==loadSeq)return;
+ if(found.digest!==digest)throw Error('PhaseEval returned a different packet than requested.');
+ if(!PACKETS.includes(found.packet?.schema_version))throw Error('This page cannot show packet format '+String(found.packet?.schema_version)+'.');
+ stopTracking();current=found;pending=null;queueGone=false;queueChanged=false;fresh.delete(digest);render();syncPicker();showNote();message('');pollTracking();loadRows(current);
+ const url=new URL(location.href);url.searchParams.set('packet',digest);history.replaceState(null,'',url);
+}
+// Sign out in any tab, or an ended session, drops the loaded packet and stops queue updates; nothing further is sent.
+// Native tools are owner links. Langfuse opens only after a deliberate click connects this
+// owner session to the rig's existing Langfuse account, and only at its fixed project page.
+function showNative(show){$('giwaxs-link').hidden=!show;$('mlflow-link').hidden=!show;}
+async function connectLangfuse(b){
+ // aria-disabled, not disabled, so a keyboard user keeps focus here if the connection fails.
+ const mine=epoch;if(b.getAttribute('aria-disabled')==='true')return;
+ b.setAttribute('aria-disabled','true');b.setAttribute('aria-busy','true');b.textContent='Opening Langfuse…';
+ try{
+  const r=await session.fetch('/api/attempts/native/langfuse/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store'});
+  const found=await r.json().catch(()=>null);
+  if(mine!==epoch||!session.user)return;
+  if(!r.ok||found?.connected!==true||found.url!=='/project/default')throw Error();
+  location.assign('/project/default');
+ }catch{if(mine===epoch&&session.user)message('Langfuse could not be opened. Try again.',true);}
+ finally{b.removeAttribute('aria-disabled');b.removeAttribute('aria-busy');b.textContent='Langfuse';}
+}
+function signedOut(){epoch++;stopTracking();showNative(false);clearTimeout(pollTimer);pollTimer=null;polling=false;known=null;fresh.clear();queueError='';queueGone=false;queueChanged=false;current=null;pending=null;saving=false;$('content').innerHTML='';$('version').innerHTML='';$('queue-note').textContent='';$('picker').innerHTML='';$('picker').disabled=false;$('picker-label').hidden=true;message('Signed out. Unsaved feedback stays in this tab until it closes.',true);}
+async function boot(){
+ try{if(!await session.boot({mode:'owner',mount:$('session'),onSignedOut:signedOut})){$('picker-label').hidden=true;message('Owner data review needs a signed-in owner session.',true);return;}
+ // The owner queue answers only the admin owner, so owner links wait for it.
+ const q=await api('');showNative(true);showQueue(q.items);
+ const wanted=new URL(location.href).searchParams.get('packet');
+ if(wanted&&!known.has(wanted))message('Packet '+wanted.slice(0,80)+' is not in the owner queue. Choose a packet from Review packet.',true);
+ else if(q.items.length)await load(wanted||q.items[0].digest);
+ }catch(e){message(e.message,true);}
+ finally{schedule();}
+}
+async function save(decision){
+ if(saving||!current)return;
+ // An earlier packet load can finish during the save, so the result applies only to this packet.
+ const obj=current,mine=epoch;
+ const body=pending||{submission_id:crypto.randomUUID(),supersedes:obj.history.at(-1)?.digest??null,decision,note:$('note').value,reviewed_packet:$('reviewed').checked};
+ pending=body;saving=true;$('picker').disabled=true;document.querySelectorAll('[data-decision]').forEach(b=>b.disabled=true);
+ try{
+  const saved=await api('/'+obj.digest+'/decision',body);if(mine!==epoch)return;
+  obj.history.push(saved);sessionStorage.removeItem(draftKey(obj.digest));
+  if(obj===current){pending=null;render();loadRows(obj);message('Saved in PhaseEval. '+(obj.packet.schema_version==='gixrd-correction-review-packet.v1'&&saved.record.decision==='approve_training'?'Correction-record export approved':states[saved.record.decision])+'. No job started.');}
+  else message('Saved in PhaseEval for packet '+short(obj.digest)+'. '+states[saved.record.decision]+'. No job started.');
+ }
+ catch(e){if(mine!==epoch)return;message(e.message+(obj===current?'':' (packet '+short(obj.digest)+')')+' Reload before changing or retrying this decision.',true);}
+ finally{saving=false;$('picker').disabled=false;if(pending)document.querySelectorAll('[data-decision]').forEach(b=>b.disabled=true);}
+}
+$('picker').addEventListener('change',()=>{const d=$('picker').value;if(d)load(d).catch(e=>{message(e.message,true);syncPicker();});});
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState!=='visible'){clearTimeout(pollTimer);pollTimer=null;clearTimeout(trackTimer);trackTimer=null;return;}
+ if(!pollTimer)poll();if(!trackTimer)pollTracking();if(current)loadRows(current);
+});
+document.addEventListener('submit',e=>{if(e.target.id==='stop-form'){e.preventDefault();requestStop();}});
+document.addEventListener('input',e=>{if(e.target.id==='stop-reason'&&current)current.stopReason=e.target.value;if(e.target.id==='note'){sessionStorage.setItem(draftKey(),JSON.stringify({note:e.target.value}));$('draft-status').textContent='Draft saved in this tab. Save a decision to record it in PhaseEval.';updateApprove();}
+ if(e.target.id==='row-search'&&current){rowView().query=e.target.value;saveRowView();showRows();}});
+document.addEventListener('change',e=>{if(e.target.id==='reviewed')updateApprove();});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.decision){await save(b.dataset.decision);return;}
+ if(b.dataset.rowFilter&&current){rowView().filter=b.dataset.rowFilter;saveRowView();showRows();return;}
+ if(b.hasAttribute('data-correction-export')){
+  const obj=current,decision=obj.history.at(-1)?.digest;b.disabled=true;
+  try{
+   const r=await session.fetch('/api/attempts/gixrd/training/corrections/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({packet_sha256:obj.digest,decision_sha256:decision,use:'sft_correction_records'})});
+   if(!r.ok){const e=await r.json();throw Error(typeof e.detail==='string'?e.detail:'Correction export refused.');}
+   const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download='GIXRD_Correction_Records_'+obj.digest.slice(0,12)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+   if(obj===current)setText($('correction-export-status'),'Correction records exported. Trainer admission remains separate.');
+  }catch(e){if(obj===current)setText($('correction-export-status'),e.message);}
+  finally{if(obj===current)b.disabled=false;}
+  return;
+ }
+ if(b.id==='langfuse-connect'){await connectLangfuse(b);return;}
+ if(b.hasAttribute('data-copy-sha')){const s=$('copy-status');try{await navigator.clipboard.writeText(current.digest);s.textContent='Copied.';}catch{const r=document.createRange(),sel=getSelection();r.selectNodeContents($('packet-sha'));sel.removeAllRanges();sel.addRange(r);s.textContent='Copy blocked. The hash is selected.';}return;}
+ if(b.dataset.download){try{const f=current.packet.files.find(x=>x.sha256===b.dataset.download),r=await session.fetch('/api/attempts/data-review/'+current.digest+'/files/'+f.sha256,{cache:'no-store'});if(!r.ok)throw Error('File unavailable');const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}catch(err){message(err.message,true);}}
+});
+document.addEventListener('toggle',async e=>{
+ const d=e.target;
+ if(d.dataset.track&&current){(current.trackOpen||(current.trackOpen={}))[d.dataset.track]=d.open;return;}
+ if(!d.open||!d.dataset.file||d.dataset.loaded)return;
+ if(d.dataset.file===current.packet.training_selection?.selected_sha256){d.querySelector('pre').textContent='Review the linked attempts above. The full selected-data file can be large; use Download to inspect its exact bytes.';d.dataset.loaded='1';return;}
+ try{const r=await session.fetch('/api/attempts/data-review/'+current.digest+'/files/'+d.dataset.file,{cache:'no-store'});if(!r.ok)throw Error('File unavailable');const text=await r.text();let shown=text;try{shown=JSON.stringify(JSON.parse(text),null,2);}catch{}d.querySelector('pre').textContent=shown;d.dataset.loaded='1';}catch(err){d.querySelector('pre').textContent=err.message;}
+},true);
+window.addEventListener('beforeunload',e=>{if(saving){e.preventDefault();e.returnValue='';}});
+boot();
+</script>
+</body></html>

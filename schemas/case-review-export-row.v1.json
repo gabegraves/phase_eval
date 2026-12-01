@@ -1,0 +1,405 @@
+{
+  "$defs": {
+    "Acknowledgment": {
+      "additionalProperties": false,
+      "properties": {
+        "acknowledgment": {
+          "enum": [
+            "checked",
+            "not_applicable"
+          ],
+          "title": "Acknowledgment",
+          "type": "string"
+        },
+        "id": {
+          "enum": [
+            "E1",
+            "E2",
+            "E3",
+            "E4",
+            "E5",
+            "E6",
+            "E7",
+            "E8",
+            "E9"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "acknowledgment"
+      ],
+      "title": "Acknowledgment",
+      "type": "object"
+    },
+    "ExportedPhase": {
+      "additionalProperties": false,
+      "properties": {
+        "formula": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Formula",
+          "type": "string"
+        },
+        "space_group": {
+          "maximum": 230,
+          "minimum": 1,
+          "title": "Space Group",
+          "type": "integer"
+        },
+        "wt_pct": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Wt Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "formula",
+        "space_group",
+        "wt_pct"
+      ],
+      "title": "ExportedPhase",
+      "type": "object"
+    },
+    "NativeSession": {
+      "additionalProperties": false,
+      "properties": {
+        "active_seconds": {
+          "default": null,
+          "title": "Active Seconds",
+          "type": "null"
+        },
+        "aggregation": {
+          "const": "separate_from_browser_not_additive",
+          "default": "separate_from_browser_not_additive",
+          "title": "Aggregation",
+          "type": "string"
+        },
+        "baseline_attempt": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Baseline Attempt",
+          "type": "string"
+        },
+        "baseline_project_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Baseline Project Sha256",
+          "type": "string"
+        },
+        "ended_at_utc": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ended At Utc"
+        },
+        "identity_basis": {
+          "const": "operator_declared",
+          "default": "operator_declared",
+          "title": "Identity Basis",
+          "type": "string"
+        },
+        "packet": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Packet",
+          "type": "string"
+        },
+        "purpose": {
+          "enum": [
+            "developer_demonstration",
+            "expert_review"
+          ],
+          "title": "Purpose",
+          "type": "string"
+        },
+        "reviewer": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Reviewer",
+          "type": "string"
+        },
+        "root": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Root",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "native-review-session.v1",
+          "default": "native-review-session.v1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "started_at_utc": {
+          "format": "date-time",
+          "title": "Started At Utc",
+          "type": "string"
+        },
+        "time_basis": {
+          "const": "explicit-native-session-wall-v1",
+          "default": "explicit-native-session-wall-v1",
+          "title": "Time Basis",
+          "type": "string"
+        },
+        "trace_id": {
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+          "title": "Trace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "packet",
+        "root",
+        "baseline_attempt",
+        "baseline_project_sha256",
+        "trace_id",
+        "reviewer",
+        "purpose",
+        "started_at_utc"
+      ],
+      "title": "NativeSession",
+      "type": "object"
+    }
+  },
+  "$id": "schemas/case-review-export-row.v1.json",
+  "additionalProperties": false,
+  "description": "Owner-only sealer input. This is not part of the blind eval dataset export.",
+  "properties": {
+    "active_seconds": {
+      "minimum": 0,
+      "title": "Active Seconds",
+      "type": "number"
+    },
+    "case_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "title": "Case Id",
+      "type": "string"
+    },
+    "corrected_phases": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/ExportedPhase"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Corrected Phases"
+    },
+    "decided_at": {
+      "format": "date-time",
+      "title": "Decided At",
+      "type": "string"
+    },
+    "decided_by": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "title": "Decided By",
+      "type": "string"
+    },
+    "decision": {
+      "enum": [
+        "accept",
+        "correct",
+        "exclude"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "ended_at": {
+      "format": "date-time",
+      "title": "Ended At",
+      "type": "string"
+    },
+    "evidence_acknowledgments": {
+      "items": {
+        "$ref": "#/$defs/Acknowledgment"
+      },
+      "maxItems": 9,
+      "minItems": 9,
+      "title": "Evidence Acknowledgments",
+      "type": "array"
+    },
+    "evidence_bundle_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Evidence Bundle Sha256",
+      "type": "string"
+    },
+    "execution_authorized": {
+      "const": false,
+      "default": false,
+      "title": "Execution Authorized",
+      "type": "boolean"
+    },
+    "label_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Label Sha256"
+    },
+    "native_import_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Native Import Sha256"
+    },
+    "native_session": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NativeSession"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "packet_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Packet Sha256",
+      "type": "string"
+    },
+    "proposed_label_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Proposed Label Sha256",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "record_id": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Record Id",
+      "type": "string"
+    },
+    "review_id": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "title": "Review Id",
+      "type": "string"
+    },
+    "reviewed_attempt": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Reviewed Attempt",
+      "type": "string"
+    },
+    "reviewer": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
+      "title": "Reviewer",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "case-review-export-row.v1",
+      "default": "case-review-export-row.v1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "started_at": {
+      "format": "date-time",
+      "title": "Started At",
+      "type": "string"
+    },
+    "thermodynamics_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Thermodynamics Sha256"
+    },
+    "training_authorized": {
+      "const": false,
+      "default": false,
+      "title": "Training Authorized",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "case_id",
+    "decision",
+    "corrected_phases",
+    "reason",
+    "reviewer",
+    "started_at",
+    "ended_at",
+    "active_seconds",
+    "record_id",
+    "evidence_bundle_sha256",
+    "proposed_label_sha256",
+    "label_sha256",
+    "evidence_acknowledgments",
+    "decided_by",
+    "decided_at",
+    "review_id",
+    "packet_sha256",
+    "thermodynamics_sha256",
+    "reviewed_attempt"
+  ],
+  "title": "CaseReviewExport",
+  "type": "object"
+}

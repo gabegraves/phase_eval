@@ -22,7 +22,7 @@ RENDER = """
 const fs = require("node:fs"), vm = require("node:vm");
 const src = fs.readFileSync(process.argv[2], "utf8");
 const ctx = vm.createContext({ console });
-vm.runInContext(src.slice(0, src.indexOf('\\n$("auth").addEventListener')), ctx);  // no DOM, no boot
+vm.runInContext(src.slice(0, src.indexOf('\\n// ---- page wiring')), ctx);  // no DOM, no boot
 ctx.e = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 process.stdout.write(JSON.stringify(vm.runInContext("S.ep = e; chemistryPanel(e)", ctx)));
 """
@@ -84,3 +84,26 @@ def test_the_hull_approximation_is_visible_without_opening_anything(tmp_path: Pa
     # the source is one keyboard-focusable summary away
     sources = re.search(r"<details[^>]*><summary>Hull sources</summary>([\s\S]*?)</details>", html)
     assert sources and SOURCE in sources.group(1) and "COD 1010093" in sources.group(1)
+
+
+def test_hull_distance_reports_no_value_when_dara_xrd_is_absent(monkeypatch: pytest.MonkeyPatch) -> None:
+    from importlib.metadata import PackageNotFoundError
+
+    from phaseeval.workbench import chemistry
+
+    def _missing(name: str) -> str:
+        raise PackageNotFoundError(name)
+
+    monkeypatch.setattr(chemistry, "version", _missing)
+    phase = chemistry.PhaseInput(
+        phase_id="cod_1010093",
+        formula="NiO",
+        database="COD",
+        database_id="1010093",
+        space_group_number=225,
+    )
+    result = chemistry.hull_distance(phase)
+    assert result.status == "no_value"
+    assert result.e_above_hull_ev_per_atom is None
+    assert result.entry_id == "COD 1010093"
+    assert "not installed" in result.detail

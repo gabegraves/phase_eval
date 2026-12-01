@@ -42,6 +42,7 @@ from phaseeval.refinement.bgmn.convergence_monitor import (
 from phaseeval.refinement.bgmn.exceptions import SymmetryDeterminationError
 from phaseeval.refinement.bgmn.installer import BGMNInstaller, BGMNNotInstalledError
 from phaseeval.refinement.bgmn.result_parser import (
+    BGMNParseError,
     _complete_lattice_params,
     parse_dia,
     parse_lst,
@@ -842,7 +843,7 @@ class BGMNBackend:
                 stage.value, {}
             )
             if "lattice_range" in phase_override:
-                phase_lattice_range = float(phase_override["lattice_range"])
+                phase_lattice_range = phase_override["lattice_range"]
 
             # Generate .str via cache
             str_kwargs: dict[str, Any] = {
@@ -983,7 +984,7 @@ class BGMNBackend:
                     )
                     return _bind_phase_ids(dia_only_result, input), restart_count
                 raise
-            if lst_data.get("rpb", 0.0) >= 100.0:
+            if (lst_data.get("rpb") or 0.0) >= 100.0:  # a missing Rpb is not false convergence
                 pawley_rpb_100 = True
         elif not pawley_failed:
             # run_with_restart returned None (all attempts failed)
@@ -1052,14 +1053,18 @@ class BGMNBackend:
             dia_path = work_dir / f"{dia_stem}.dia"
             dia_data = parse_dia(dia_path)
 
-            pawley_result = to_stage_result(
-                lst_data,
-                dia_data,
-                RefinementStage.PAWLEY,
-                initial_lattice_params,
-                elapsed,
-            )
-            return _bind_phase_ids(pawley_result, input), restart_count
+            try:
+                pawley_result = to_stage_result(
+                    lst_data,
+                    dia_data,
+                    RefinementStage.PAWLEY,
+                    initial_lattice_params,
+                    elapsed,
+                )
+            except BGMNParseError as e:  # missing R-factors: no Pawley result, never a 0.0 fit
+                logger.error("Pawley LST for hypothesis %s is unusable: %s", input.hypothesis_id, e)
+            else:
+                return _bind_phase_ids(pawley_result, input), restart_count
 
         # Complete failure
         logger.error(
@@ -1296,13 +1301,17 @@ class BGMNBackend:
         dia_path = work_dir / f"{dia_stem}.dia"
         dia_data = parse_dia(dia_path)
 
-        result = to_stage_result(
-            lst_data,
-            dia_data,
-            stage,
-            initial_lattice_params,
-            elapsed,
-        )
+        try:
+            result = to_stage_result(
+                lst_data,
+                dia_data,
+                stage,
+                initial_lattice_params,
+                elapsed,
+            )
+        except BGMNParseError as e:  # missing R-factors: the stage has no result, never a 0.0 fit
+            logger.error("%s LST for %s is unusable: %s", stage.value, input.hypothesis_id, e)
+            return None
         return _bind_phase_ids(result, input)
 
     def _extract_converged_lattice_from_result(

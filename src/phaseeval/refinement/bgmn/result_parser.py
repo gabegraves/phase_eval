@@ -22,6 +22,7 @@ Reference: dara-main/src/dara/result.py
 from __future__ import annotations
 
 import logging
+import math
 import re
 from pathlib import Path
 from typing import Any
@@ -228,7 +229,9 @@ def parse_lst(lst_path: Path) -> dict[str, Any]:
 
     Returns:
         Dict with keys:
-        - rwp, rp, rpb, rexp, rho: Global R-factors (float, %)
+        - rwp, rp, rpb, rexp, r: Global R-factors (float %, or None when absent or unreadable)
+        - source_present: whether each R-factor assignment occurs in the file
+        - rho: background correlation (float, %)
         - iteration_count: Number of refinement iterations
         - phases: Dict mapping phase_name -> {
             spacegroup_no, lattice_params {a,b,c,alpha,beta,gamma},
@@ -253,14 +256,19 @@ def parse_lst(lst_path: Path) -> dict[str, Any]:
     else:
         result["iteration_count"] = 0
 
-    # Global R-factors
-    for var in ("Rp", "Rpb", "Rwp", "Rexp"):
-        m = re.search(rf"{var}=(\d+(?:\.\d+)?)%", text)
-        result[var.lower()] = float(m.group(1)) if m else 0.0
-
-    # R (unweighted) -- optional
-    m = re.search(r"(?<!\w)R=(\d+(?:\.\d+)?)%", text)
-    result["r"] = float(m.group(1)) if m else 0.0
+    # Global R-factors. An absent or unreadable value stays None: a missing R-factor line is missing
+    # evidence, never a perfect 0.0 fit (detrix_xrd check E12, ledger row E11; same rule as AgentXRD
+    # result_parser at 6b57c9ce). source_present tells an absent line from an unreadable value.
+    result["source_present"] = {}
+    for var in ("Rp", "Rpb", "Rwp", "Rexp", "R"):
+        m = re.search(rf"(?<!\w){var}=([^\s]*)", text)
+        result["source_present"][var.lower()] = m is not None
+        value = _parse_value(m.group(1)) if m and m.group(1).endswith("%") else None
+        result[var.lower()] = (
+            float(value)
+            if isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+            else None
+        )
 
     # Durbin-Watson d -- optional
     m = re.search(r"Durbin-Watson d=(\d+(?:\.\d+)?)", text)
@@ -269,6 +277,17 @@ def parse_lst(lst_path: Path) -> dict[str, Any]:
     # Background correlation (1-rho)
     m = re.search(r"1-rho=(\d+(?:\.\d+)?)%", text)
     result["rho"] = float(m.group(1)) if m else 0.0
+
+    # Q GOALs are normalized mass fractions. Their formal errors are not the
+    # uncertainty of the unnormalized GEWICHT scale or total measurement error.
+    weight_errors = {}
+    for match in re.finditer(r"^Q(\S+?)=\S+?\+-(\S+)\s*$", text, re.MULTILINE):
+        try:
+            error = float(match[2])
+        except ValueError:
+            continue
+        if math.isfinite(error) and error >= 0:
+            weight_errors[match[1]] = error * 100.0
 
     # Extract phase names from STRUC or Local parameters sections
     phase_names_from_sections = re.findall(r"Local parameters and GOALs for phase (\S+)", text)
@@ -322,6 +341,7 @@ def parse_lst(lst_path: Path) -> dict[str, Any]:
 
         # Weight fraction
         phase_data["weight_fraction"] = _extract_gewicht(section)
+        phase_data["weight_fraction_error"] = weight_errors.get(phase_name)
 
         # Rphase (per-phase R-factor)
         rphase = section.get("Rphase")
@@ -394,6 +414,17 @@ def parse_dia(dia_path: Path) -> dict[str, Any] | None:
         return None
 
 
+REQUIRED_R_FACTORS = ("rwp", "rp", "rpb", "rexp")
+
+
+def _require_r_factors(lst_data: dict[str, Any]) -> None:
+    """A stage result needs every global R-factor BGMN reports; a missing one is a parse failure."""
+    invalid = [key for key in REQUIRED_R_FACTORS if not isinstance(lst_data.get(key), (int, float))
+               or not math.isfinite(lst_data[key]) or lst_data[key] < 0]
+    if invalid:
+        raise BGMNParseError(f"Missing or invalid required R-factors: {', '.join(invalid)}")
+
+
 def to_stage_result(
     lst_data: dict[str, Any],
     dia_data: dict[str, Any] | None,
@@ -416,11 +447,12 @@ def to_stage_result(
 
     Returns:
         StageResult with all metrics and per-phase results.
+
+    Raises:
+        BGMNParseError: when a required R-factor is missing or unreadable.
     """
-    rwp = lst_data.get("rwp", 0.0)
-    rp = lst_data.get("rp", 0.0)
-    rpb = lst_data.get("rpb", 0.0)
-    rexp = lst_data.get("rexp", 0.0)
+    _require_r_factors(lst_data)
+    rwp, rp, rpb, rexp = (lst_data[key] for key in REQUIRED_R_FACTORS)
     rho = lst_data.get("rho", 0.0)
     durbin_watson = lst_data.get("d")
     iteration_count = lst_data.get("iteration_count", 0)
@@ -469,6 +501,7 @@ def to_stage_result(
                 cif_path=Path(f"{phase_name}.cif"),  # placeholder
                 name=phase_name,
                 weight_fraction=normalized_weight,
+                weight_fraction_error=pdata.get("weight_fraction_error") if stage != RefinementStage.PAWLEY else None,
                 lattice_params=lattice,
                 lattice_params_initial=initial,
                 spacegroup_no=pdata.get("spacegroup_no"),

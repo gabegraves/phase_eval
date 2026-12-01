@@ -37,7 +37,7 @@ def test_native_stages_restore_requested_ids_and_summary(tmp_path, monkeypatch, 
     monkeypatch.setattr(backend, "copy_instrument_profile", lambda *a: None)
     monkeypatch.setattr(backend, "parse_dia", lambda *a: None)
     monkeypatch.setattr(backend, "parse_lst", lambda *a: {
-        "rwp": 3.52, "rpb": 14.45, "rexp": 1.94,
+        "rwp": 3.52, "rp": 2.75, "rpb": 14.45, "rexp": 1.94,  # every R-factor: a missing one is a parse error
         "phases": {name: {"weight_fraction": fraction, "a": 4.1, "b": 4.1, "c": 4.1}
                    for name, fraction in zip(names, fractions)},
     })
@@ -86,10 +86,13 @@ def test_collisions_rejected_before_generating_str(tmp_path):
         backend.BGMNBackend()._generate_str_files(request, RefinementConfig(), tmp_path)
 
 
+R_FACTORS = {"rwp": 3.52, "rp": 2.75, "rpb": 14.46, "rexp": 1.94}  # to_stage_result needs all four (E12)
+
+
 def test_unknown_native_phase_is_not_guessed(tmp_path):
     request = RefinementInput(tmp_path / "pattern.xy", [tmp_path / "phase.cif"],
                               tmp_path, "fit", phase_ids=["phase_one"])
-    result = backend.to_stage_result({"phases": {"phaseunknown": {}}}, None,
+    result = backend.to_stage_result({**R_FACTORS, "phases": {"phaseunknown": {}}}, None,
                                      RefinementStage.RIETVELD, {}, 0)
     with pytest.raises(ValueError, match="Unknown BGMN phase: phaseunknown"):
         backend._bind_phase_ids(result, request)
@@ -100,7 +103,7 @@ def test_dia_only_pawley_also_restores_ids(tmp_path, monkeypatch, missing_lst):
     request = RefinementInput(tmp_path / "pattern.xy", [tmp_path / "phase.cif"],
                               tmp_path, "fit", phase_ids=["phase_one"])
     request.pattern_path.write_text("10 1\n11 2\n")
-    native = backend.to_stage_result({"phases": {"phaseone": {}}}, None,
+    native = backend.to_stage_result({**R_FACTORS, "phases": {"phaseone": {}}}, None,
                                      RefinementStage.PAWLEY, {}, 0)
     engine = backend.BGMNBackend()
 
@@ -122,7 +125,7 @@ def test_continuation_uses_native_initial_lattice_keys(tmp_path, monkeypatch):
     request = RefinementInput(tmp_path / "pattern.xy", [tmp_path / "phase.cif"],
                               tmp_path, "fit", phase_ids=["phase_one"])
     (tmp_path / "phaseone.str").touch()
-    native = backend.to_stage_result({"phases": {"phaseone": {}}}, None,
+    native = backend.to_stage_result({**R_FACTORS, "phases": {"phaseone": {}}}, None,
                                      RefinementStage.PAWLEY, {"phaseone": {"a": 4.0}}, 0)
     pawley = backend._bind_phase_ids(native, request)
     engine = backend.BGMNBackend()
@@ -137,3 +140,13 @@ def test_continuation_uses_native_initial_lattice_keys(tmp_path, monkeypatch):
     engine.continue_rietveld(RefinementOutput("fit", tmp_path, pawley=pawley), request,
                              RefinementConfig(enable_pawley_lattice_carry_forward=False))
     assert captured == {"phaseone": {"a": 4.0}}
+
+
+def test_native_q_goal_errors_reach_structured_rietveld_results():
+    from phaseeval.refinement.bgmn.result_parser import parse_lst, to_stage_result
+    native = Path(__file__).parents[1] / 'workbench/fixtures/dev006_bgmn/DEV006_rietveld.lst'
+    data = parse_lst(native)
+    stage = to_stage_result(data, None, RefinementStage.RIETVELD, {}, 0)
+    assert [p.weight_fraction_error for p in stage.phases] == pytest.approx([0.72, 1.1, 0.42])
+    pawley = to_stage_result(data, None, RefinementStage.PAWLEY, {}, 0)
+    assert all(p.weight_fraction_error is None for p in pawley.phases)

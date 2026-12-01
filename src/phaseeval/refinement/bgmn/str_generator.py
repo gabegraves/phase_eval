@@ -520,13 +520,13 @@ def _make_lattice_parameters_str(
     return " ".join(parts) + " //"
 
 
-def _make_peak_parameter_str(k1: str, k2: str, b1: str, gewicht: str, rp: int) -> str:
+def _make_peak_parameter_str(k1: str | float, k2: str | float, b1: str | float, gewicht: str, rp: int) -> str:
     """Format peak parameters line for .str file."""
     return (
         f"RP={rp} "
-        + (f"PARAM=k1={k1} " if k1 != "fixed" else "k1=0 ")
-        + (f"PARAM=k2={k2} " if k2 != "fixed" else "k2=0 ")
-        + (f"PARAM=B1={b1} " if b1 != "fixed" else "B1=0 ")
+        + ("k1=0 " if k1 == "fixed" else f"k1={k1:g} " if isinstance(k1, (int, float)) else f"PARAM=k1={k1} ")
+        + ("k2=0 " if k2 == "fixed" else f"k2={k2:g} " if isinstance(k2, (int, float)) else f"PARAM=k2={k2} ")
+        + ("B1=0 " if b1 == "fixed" else f"B1={b1:g} " if isinstance(b1, (int, float)) else f"PARAM=B1={b1} ")
         + (f"GEWICHT={gewicht} //" if gewicht != "0_0" else "PARAM=GEWICHT=0_0 //")
     )
 

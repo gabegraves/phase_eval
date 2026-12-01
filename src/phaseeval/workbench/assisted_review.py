@@ -109,7 +109,7 @@ def _publish(path: Path, data: bytes) -> None:
         os.unlink(temporary)
 
 
-class _FrozenSnapshotLookup:
+class FrozenSnapshotLookup:
     def __init__(self, found: object) -> None:
         self.found = found
     def snapshot(self, _principal: object, _digest: str) -> object:
@@ -135,7 +135,7 @@ class AssistedReviews:
         found = self.labels._snapshot(snapshot)
         if found.kind != "agent_answer":
             raise ValueError("assisted review requires an agent_answer snapshot")
-        trace = snapshots.method_trace(self.store, _FrozenSnapshotLookup(found), self.principal, snapshot)
+        trace = snapshots.method_trace(self.store, FrozenSnapshotLookup(found), self.principal, snapshot)
         if not trace:
             raise ValueError("snapshot has no recorded method trace")
         return self._packet(stage="local", snapshot=snapshot, root=found.root, trace=trace)

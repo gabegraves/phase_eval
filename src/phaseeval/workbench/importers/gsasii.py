@@ -249,6 +249,24 @@ class GpxSandbox:
                 mounts.add(entry)
         return tuple(sorted(mounts))
 
+    def interpreter_links(self) -> tuple[tuple[str, str], ...]:
+        """(target, link) for every symlink on the way from self.python to the real binary, outside
+        the mounted paths. uv's venv python points through a minor-version folder link
+        (cpython-3.12-linux-x86_64-gnu -> cpython-3.12.12-linux-x86_64-gnu); the sandbox mounts only the
+        resolved folder, so each link is recreated inside it. Every target is already mounted read-only."""
+        mounts = self.runtime_paths()
+        links: dict[str, str] = {}
+        path = Path(os.path.abspath(self.python))
+        for _ in range(40):  # the kernel's own symlink limit
+            node = next((n for n in (*reversed(path.parents), path) if n.is_symlink()), None)
+            if node is None:
+                break
+            target = os.readlink(node)
+            if not any(node.is_relative_to(m) for m in mounts):
+                links[str(node)] = target
+            path = Path(os.path.normpath(node.parent / target)) / path.relative_to(node)
+        return tuple((target, link) for link, target in links.items())
+
     def argv(self, inbox: Path) -> list[str]:
         """The sandbox command line: `inbox` (holding project.gpx) is the one host directory the
         reader sees besides the runtime, read-only; everything it may write is a sized tmpfs."""
@@ -276,6 +294,8 @@ class GpxSandbox:
         ]
         for path in self.runtime_paths():
             args += ["--ro-bind", str(path), str(path)]
+        for target, link in self.interpreter_links():
+            args += ["--symlink", target, link]
         args += [
             "--ro-bind", str(inbox), "/in",
             "--ro-bind", str(READER.resolve()), "/reader/gpx_reader.py",

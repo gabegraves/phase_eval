@@ -59,10 +59,51 @@ from phaseeval.workbench.page_routes import ReviewQueue, queue_path
 from phaseeval.workbench.store import ActionRequest
 from phaseeval.workbench.triage import PROVISIONAL_2026_10_21, Triage, readings_v1, route
 
+
+def test_agent_grade_cannot_leak_through_any_blind_review_body(tmp_path, monkeypatch):
+    from test_agent_labels import configure, packet
+    from phaseeval.workbench import agent_labels, snapshot
+
+    bench = Bench(tmp_path)
+    monkeypatch.setattr(app.state, "workbench_store", bench.store, raising=False)
+    monkeypatch.setattr(app.state, "attempt_authenticator", bench.authenticator, raising=False)
+    # Bench has no source manifest. Supply the empty brief for this synthetic case.
+    monkeypatch.setattr(snapshot, "_brief", lambda *_: {})
+    configure(bench, monkeypatch, tmp_path)
+    digest = bench.snaps[1]
+    queue_path(bench.store, OWNER_RATER.principal_id).parent.mkdir(exist_ok=True)
+    queue_path(bench.store, OWNER_RATER.principal_id).write_text(ReviewQueue(
+        principal_id=OWNER_RATER.principal_id, snapshots=(digest,)).model_dump_json())
+    agent_labels.import_grades(bench.labels, packet(digest))
+    for path in ("/queue", f"/snapshots/{digest}", f"/snapshots/{digest}/review",
+                 f"/snapshots/{digest}/labels", f"/snapshots/{digest}/agent-review",
+                 f"/snapshots/{digest}/review-session", f"/snapshots/{digest}/trajectory-review",
+                 f"/snapshots/{digest}/revealed", f"/snapshots/{digest}/context"):
+        response = bench.get(OWNER_RATER, path)
+        assert "SENTINEL" not in response.text, path
+        assert "test-model" not in response.text, path
+        assert "crystallographer" not in response.text, path
+        assert "agent_label" not in response.text, path
+
 HUMANS = (OWNER_RATER, RATER_A, RATER_B)  # label-mode credentials; OWNER is the admin (D11)
 AUTHORS = (RATER_A, RATER_B)  # each freezes one expert correction
 STRANGERS = (JUDGE, IMPORTER, AGENT)
-OWNER_ONLY = ("/scorecard", "/scorecard/pairs.jsonl", "/scorecard/demo-pairs.jsonl")  # the admin owner's scorecard: models, runs, the reference
+OWNER_ONLY = ("/scorecard", "/scorecard/pairs.jsonl", "/scorecard/demo-pairs.jsonl", "/data-review", "/data-review/" + "f" * 64, "/data-review/" + "f" * 64 + "/files/" + "e" * 64, "/data-review/" + "f" * 64 + "/training-approval", "/tracking/synthetic-proof")  # admin audit data stays outside blind review
+OWNER_ONLY += ("/giwaxs/" + "f" * 64 + "/calibration-review",
+               "/giwaxs/" + "f" * 64 + "/evidence?key=review:calibration:source:source&download=true")
+OWNER_ONLY += ("/gixrd/effort",)
+OWNER_ONLY += ("/gixrd/measurements", "/gixrd/tools", "/gixrd/" + "f" * 64, "/gixrd/" + "f" * 64 + "/attempts",
+               "/gixrd/" + "f" * 64 + "/judgments", "/gixrd/" + "f" * 64 + "/export.json")  # GIXRD review is not blinded
+OWNER_ONLY += ("/gixrd/agent-config", "/gixrd/" + "f" * 64 + "/agent-runs", "/gixrd/" + "f" * 64 + "/agent-runs/run-000000000000",
+               "/gixrd/" + "f" * 64 + "/agent-runs/run-000000000000/trace.json")  # local-model agent runs: the owner only
+OWNER_ONLY += ("/gixrd/" + "f" * 64 + "/agent-runs/run-000000000000/feedback", "/gixrd/" + "f" * 64 + "/agent-runs/run-000000000000/review.json",
+               "/data-review/from-gixrd/" + "f" * 64 + "/run-000000000000")  # tool-call feedback and run data review: the owner only
+OWNER_ONLY += ("/gixrd/routing", "/gixrd/" + "f" * 64 + "/agent-runs/run-000000000000/routing")  # model routing of agent runs: the owner only
+OWNER_ONLY += ("/gixrd/" + "f" * 64 + "/agent-runs/run-000000000000/judge-jobs",)  # automated judge reviews: the owner only
+OWNER_ONLY += ("/gixrd/calibration/candidates", "/gixrd/calibration/cohorts", "/gixrd/calibration/cohorts/" + "f" * 64,
+               "/gixrd/calibration/cohorts/" + "f" * 64 + "/reports/" + "e" * 64)  # judge calibration: the owner only. The rater's
+# blind calibration routes (/gixrd/calibration/review...) and their fields are checked in test_gixrd_calibration.py and,
+# property-based, in test_gixrd_calibration_blindness.py.
 REFITTERS = (OWNER, *HUMANS)  # the admin owner's refit is reference-informed: foreign to every rater
 JUDGE_ID = JudgeIdentity(
     model="claude-opus-5-5", prompt_sha256="8" * 64, input_sha256="9" * 64, run_id="judge-run", judge_is_actor_model=False
@@ -96,6 +137,21 @@ def _payload_keys(value: object) -> set[str]:
     if isinstance(value, list):
         return {k for v in value for k in _payload_keys(v)}
     return set()
+
+
+def test_source_identity_exposes_no_case_or_review_records(tmp_path, monkeypatch):
+    from phaseeval.source_version import SOURCE_IDENTITY
+
+    bench = Bench(tmp_path)
+    monkeypatch.setattr(app.state, 'workbench_store', bench.store, raising=False)
+    monkeypatch.setattr(app.state, 'attempt_authenticator', bench.authenticator, raising=False)
+    client = TestClient(app)
+    for rater in HUMANS:
+        response = client.get('/api/capabilities', headers=_headers(rater))
+        assert response.status_code == 200
+        assert response.json()['source'] == SOURCE_IDENTITY
+        assert set(response.json()['source']) == {'root', 'commit', 'source_sha256'}
+        assert not (_payload_keys(response.json()) & BANNED)
 
 
 RATER_IDS = [h.principal_id for h in HUMANS]
@@ -346,6 +402,35 @@ class Blindness(RuleBasedStateMachine):
             "verdict": "defer", "note": "Synthetic test: no recorded conversation.",
         })
         # No method verdict updates the oracle's signed set or unlocks a reveal.
+        self.read_reveal_state(rater)
+
+    @rule(rater=st.sampled_from(HUMANS), data=st.data())
+    def review_session(self, rater: Principal, data: st.DataObject) -> None:
+        """A timing checkpoint is gated as a label is, reads back only the rater's own sessions,
+        and never opens a reveal."""
+        snap = data.draw(st.sampled_from(self.pool))
+        rid, open_before = rater.principal_id, self.open_to(rater.principal_id)
+        self.keys += 1
+        timing = {"review_id": f"session-{self.keys}", "snapshot": snap, "active_seconds": 30.0,
+                  "started_at_utc": "2026-10-22T05:50:00+00:00", "ended_at_utc": "2026-10-22T05:51:00+00:00"}
+        response = self.bench.post(rater, f"/snapshots/{snap}/review-session", timing)
+        if self.participates[rid] and (self.visible(snap, rid) or open_before):
+            assert response.status_code == 200, response.text
+        if response.status_code != 200:
+            assert response.status_code == 403, response.text
+        else:
+            assert self.participates[rid], f"{rid} stored review timing without participation (R33)"
+            if self.hidden(snap, rid):
+                self.saw_gated(rid, "a checkpoint on a gated snapshot")
+            self.clean(rater, response.json())
+        read = self.bench.get(rater, f"/snapshots/{snap}/review-session")
+        if read.status_code == 200:
+            assert all(s["principal_id"] == rid for s in read.json()), read.text
+            self.clean(rater, read.json())
+            if self.hidden(snap, rid):
+                self.saw_gated(rid, "the sessions of a gated snapshot")
+        else:
+            assert read.status_code == 403, read.text
         self.read_reveal_state(rater)
 
     @rule(rater=st.sampled_from(HUMANS), data=st.data())
@@ -627,6 +712,18 @@ class Blindness(RuleBasedStateMachine):
         snapshot's route only once the rater signed off that snapshot too (Triage.revealed)."""
         self.read_revealed_of(viewer, data.draw(st.sampled_from(self.pool)))
 
+    @rule(viewer=st.sampled_from(HUMANS), data=st.data())
+    def recorded_fit(self, viewer: Principal, data: st.DataObject) -> None:
+        snap, vid = data.draw(st.sampled_from(self.pool)), viewer.principal_id
+        response = self.call(viewer, "GET", f"/snapshots/{snap}/recorded-fits/H1")
+        admitted = response.status_code != 403
+        if self.visible(snap, vid) or self.open_to(vid):
+            assert admitted, response.text
+        if admitted and self.hidden(snap, vid):
+            self.saw_gated(vid, f"a recorded fit of gated snapshot {snap[:8]}")
+        if response.status_code == 200:
+            self.clean(viewer, response.json())
+
     def read_revealed_of(self, viewer: Principal, snap: str) -> None:
         vid = viewer.principal_id
         response = self.call(viewer, "GET", f"/snapshots/{snap}/revealed")
@@ -646,6 +743,7 @@ class Blindness(RuleBasedStateMachine):
             response = self.bench.post(stranger, f"/snapshots/{snap}/{path}", body)
             assert response.status_code == 403, (stranger.principal_id, path, response.text)
         assert self.bench.get(stranger, f"/snapshots/{snap}/trace/0").status_code == 403
+        assert self.bench.get(stranger, f"/snapshots/{snap}/recorded-fits/H1").status_code == 403
         assert self.bench.get(stranger, f"/snapshots/{snap}/trajectory-review").status_code == 403
         assert self.bench.post(stranger, f"/snapshots/{snap}/trajectory-review", {
             "submission_id": "stranger", "verdict": "defer", "note": "synthetic",
@@ -669,3 +767,31 @@ Blindness.TestCase.settings = settings(
     phases=[p for p in Phase if SHRINK or p is not Phase.shrink],
 )
 test_blindness = Blindness.TestCase
+
+
+def test_c5_diagnostic_routes_preserve_the_blind_review_boundary(tmp_path, monkeypatch):
+    from test_trace_route import _snap
+    from test_trajectory_reviews import recorded_trace
+    from phaseeval.workbench import c5
+
+    bench = Bench(tmp_path)
+    monkeypatch.setattr(app.state, 'workbench_store', bench.store)
+    monkeypatch.setattr(app.state, 'attempt_authenticator', bench.authenticator)
+    snap = _snap(bench, [recorded_trace()], 'c5-blindness')
+    url = f'/snapshots/{snap}/c5'
+    prepared = bench.post(OWNER, url+'/prepare', {}).json()
+    result = bench.post(OWNER, url+'/model', {'packet': prepared['packet'], 'execution': {
+        'model': 'private-judge-name', 'run_id':'private-run', 'context':'fresh_packet'}, 'assessment': {
+        'rival':'private model suggestion', 'verdict':'cannot_assess', 'note':'model-only text'}})
+    assert result.status_code == 201
+    for endpoint in (url, f'/snapshots/{snap}/trajectory-review'):
+        response = bench.get(RATER_A, endpoint)
+        assert response.status_code == 200
+        text = response.text
+        assert all(secret not in text for secret in ('private-judge-name','private-run','private model suggestion','model-only text'))
+    for principal in (OWNER_RATER, RATER_A, RATER_B, JUDGE, IMPORTER, AGENT):
+        assert bench.get(principal, url+'/calibration').status_code == 403
+        assert bench.post(principal, url+'/prepare', {}).status_code == 403
+        assert bench.post(principal, url+'/model', {'packet': prepared['packet'], 'execution': {
+            'model':'other', 'run_id':'r', 'context':'unknown'}, 'assessment': {
+            'rival':'x', 'verdict':'cannot_assess', 'note':'x'}}).status_code == 403

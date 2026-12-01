@@ -30,7 +30,7 @@ import json
 import re
 from collections.abc import Sequence
 from functools import cache
-from importlib.metadata import distribution, version
+from importlib.metadata import PackageNotFoundError, distribution, version
 from typing import Literal
 
 from pydantic import Field
@@ -232,7 +232,8 @@ def charge_balance(formula: str) -> ChargeBalance:
             tiers.append((f"{policy} plus peroxide O(-1)", PEROXIDE_OXYGEN))
         for policy, override in tiers:
             tried = {el.symbol: _states(el, override) for el in composition.elements}
-            guesses = composition.oxi_state_guesses(oxi_states_override=override or None)
+            # ponytail: cap this optional heuristic at 20 reduced atoms; larger formulas need a bounded solver.
+            guesses = composition.oxi_state_guesses(oxi_states_override=override or None, max_sites=-20)
             if guesses:
                 first, *rest = (dict(g) for g in guesses)
                 return ChargeBalance(
@@ -240,7 +241,8 @@ def charge_balance(formula: str) -> ChargeBalance:
                     tried=tried, policy=policy, source=source,
                 )
     except PARSE_ERRORS as error:
-        return ChargeBalance(status="not_computable", policy=f"not computed: {error}", source=source)
+        detail = "oxidation-state search exceeds the 20-atom reduced-formula limit" if "max_sites" in str(error) else str(error)
+        return ChargeBalance(status="not_computable", policy=f"not computed: {detail}", source=source)
     return ChargeBalance(status="no_assignment_found", tried=tried, policy=policy, source=source)
 
 
@@ -249,7 +251,18 @@ def hull_distance(phase: PhaseInput) -> HullDistance:
     missing value, never in its place."""
     database = phase.database or "COD"
     table = HULL_TABLES[database]
-    source = f"dara {version('dara-xrd')} data/{table}"
+    try:
+        dara_version = version("dara-xrd")
+    except PackageNotFoundError:
+        return HullDistance(
+            status="no_value",
+            e_above_hull_ev_per_atom=None,
+            entry_id=f"{database} {phase.database_id}" if phase.database_id else None,
+            space_group_number=phase.space_group_number,
+            source="dara-xrd not installed",
+            detail="dara-xrd hull tables are not installed in this environment",
+        )
+    source = f"dara {dara_version} data/{table}"
     row = _hull_index(database).get(phase.database_id or "")
     if row is not None and not _same_composition(phase.formula, row[0]):
         return HullDistance(

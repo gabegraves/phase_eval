@@ -5,6 +5,7 @@
 #
 #   ./phaseeval.sh                    start, or open the running PhaseEval
 #   ./phaseeval.sh --print-link       print a one-time sign-in link instead of opening a browser
+#   ./phaseeval.sh --open gixrd       start, or open the running PhaseEval, on the GIXRD workflow
 #   ./phaseeval.sh --install-desktop  add PhaseEval to the Linux app menu and desktop
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

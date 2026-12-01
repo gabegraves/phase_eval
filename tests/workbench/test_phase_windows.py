@@ -141,7 +141,7 @@ RENDER = """
 const fs = require("node:fs"), vm = require("node:vm");
 const src = fs.readFileSync(process.argv[2], "utf8");
 const ctx = vm.createContext({ console });
-vm.runInContext(src.slice(0, src.indexOf('\\n$("auth").addEventListener')), ctx);  // no DOM, no boot
+vm.runInContext(src.slice(0, src.indexOf('\\n// ---- page wiring')), ctx);  // no DOM, no boot
 ctx.e = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
 const out = vm.runInContext(`(() => {
   const shown = {};
@@ -202,7 +202,7 @@ def test_review_binds_legacy_curve_aliases_without_rewriting_records(monkeypatch
     checks = ({'code': 'recorded-check', 'status': 'flag'},)
     ev = s.Evidence(
         kind='agent_answer', case=case, root='r', origin='o', answered=False,
-        fit=NS(label='legacy', phases=()), fit_role='saved fit', summary=None,
+        fit=NS(label='legacy', phases=(), stages={}), fit_role='saved fit', summary=None,
         curve_sha256=None, curve=np.column_stack((dia.rows[:, :3], dia.rows[:, 1] - dia.rows[:, 2])), dia=dia,
         answer_percent=None, answer_phases=(), claims=(), reported={}, descriptors={},
         quantity_basis=None, submitted=None, checks=checks, lattice=(), steps=(),

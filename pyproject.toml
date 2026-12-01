@@ -38,6 +38,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 phaseeval = [
     "api/assets/*",
+    "expert_trace/lab/*.template",
     "refinement/data/*.json",
     "refinement/data/*.yaml",
     "refinement/data/devices/*",

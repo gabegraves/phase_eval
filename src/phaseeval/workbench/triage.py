@@ -744,6 +744,7 @@ def grade_routing(
 __all__ = [
     "ASSISTED_POLICY",
     "AssistedDisposition",
+    "AssistedPolicy",
     "CHECK_ORDER",
     "CheckCode",
     "CheckOutcome",

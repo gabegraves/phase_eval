@@ -67,6 +67,17 @@ def test_a_cu_tube_is_the_lambda_symbol_and_only_a_monochromatic_beam_is_a_numbe
     assert bgmn_wavelength(MonochromaticRadiation(wavelength_angstrom=1.540598)) == 1.540598
 
 
+def test_environment_checks_the_actual_package_for_uncommitted_changes(monkeypatch):
+    calls = []
+    def git(*args):
+        calls.append(args)
+        return ' M src/phaseeval/workbench/executors.py' if args[0] == 'status' else 'a' * 40
+    monkeypatch.setattr(executors, '_git', git)
+    environment = executors.capture_environment(BackendIdentity(version='test', binary_sha256='b' * 64))
+    assert environment.axa_source_dirty
+    assert calls[-1][-1] == 'src/phaseeval'
+
+
 def _phase(candidate_id: str, weight: float | None, a: float) -> PhaseFit:
     cell = Cell(a=a, b=a, c=a, alpha=90.0, beta=90.0, gamma=90.0)
     return PhaseFit(candidate_id=candidate_id, weight_percent=weight, weight_percent_error=None, cell=cell)

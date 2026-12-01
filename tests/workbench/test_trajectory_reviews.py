@@ -118,3 +118,33 @@ def test_record_content_hash_is_checked_on_read(bench):
     path.write_text(path.read_text().replace("Earlier observations", "Altered observations"))
     with pytest.raises(CustodyError):
         bench.labels.own_trajectory_reviews(RATER_A, snap)
+
+
+def test_refit_listing_uses_same_rater_gate(bench):
+    snap, _ = setup(bench)
+    url = f'/snapshots/{snap}/refits'
+    assert bench.get(RATER_A, url).json() == {'items': []}
+    for principal in (RATER_B, AGENT, OWNER):
+        assert bench.get(principal, url).status_code == 403
+
+
+def test_a_retried_method_review_repeats_its_frozen_timing_after_the_session_moved_on(bench):
+    snap, url = setup(bench)
+    start = "2026-10-22T05:50:00+00:00"
+
+    def timing(active, ended):
+        return {"review_id": "session-1", "snapshot": snap, "started_at_utc": start, "ended_at_utc": ended, "active_seconds": active}
+
+    frozen = judgment(verdict="defer", evidence=[], earliest_error=None, observed_repair=None,
+                      repair_status="not_applicable", timing=timing(30, "2026-10-22T05:51:00+00:00"))
+    first = bench.post(RATER_A, url, frozen)
+    assert first.status_code == 201, first.text
+    moved = bench.post(RATER_A, f"/snapshots/{snap}/review-session", timing(200, "2026-10-22T05:55:00+00:00"))
+    assert moved.status_code == 200, moved.text
+
+    retry = bench.post(RATER_A, url, frozen)  # the same submission, its timing as first captured
+    assert retry.status_code == 201 and retry.json() == first.json()
+    assert bench.post(RATER_A, url, frozen | {"timing": timing(200, "2026-10-22T05:55:00+00:00")}).status_code == 422
+    (session,) = bench.get(RATER_A, f"/snapshots/{snap}/review-session").json()
+    assert session["timing"]["active_seconds"] == 200
+    assert [r["timing"]["active_seconds"] for r in bench.get(RATER_A, url).json()["reviews"]] == [30]
