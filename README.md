@@ -9,8 +9,6 @@
 
 **Expert Review Eval Environment/Interface for Agentic XRD Analysis**
 
-by Gabe Graves @ Detrix.ai
-
 PhaseEval lets a diffraction expert check the phase identifications that an AI agent makes from powder X-ray diffraction (XRD) patterns, and turns those checks into records that later models are graded against. It runs on your own computer and opens in your browser.
 
 Open PhaseEval with its launcher. Sign-in carries across tabs and server restarts for 24 hours, until you choose **Sign out**. Owner pages and blind review retain their separate permissions. Use this local launcher on a trusted computer.
